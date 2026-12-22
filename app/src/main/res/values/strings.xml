@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Minimal</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_web_apps">Web Apps</string>
+    <string name="tab_apps">Apps</string>
+    <string name="home_empty_with_web">Long-press any app in Apps or Web Apps to pin it here</string>
+    <string name="home_empty_apps_only">Long-press any app in Apps to pin it here</string>
+    <string name="search_apps">Search apps</string>
+    <string name="refresh">Refresh</string>
+    <string name="add_web_app">Add web app</string>
+    <string name="web_app_name">Name</string>
+    <string name="web_app_url">URL</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="pin_to_home">Pin to Home</string>
+    <string name="unpin_from_home">Unpin from Home</string>
+    <string name="app_info">App Info</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="remove_from_home">Remove from Home</string>
+    <string name="delete">Delete</string>
+    <string name="charging">charging</string>
+    <string name="refresh_failed">Could not refresh. Showing the saved list.</string>
+    <string name="no_browser">No browser available to open this app.</string>
+    <string name="invalid_web_app">Enter a name and a valid URL.</string>
+    <string name="invalid_hub_url">Enter a valid hub URL, or leave it empty.</string>
+    <string name="web_apps_header">Web Apps</string>
+    <string name="web_apps_empty">Add a web app, or set a hub URL in Settings.</string>
+    <string name="apps_header">Apps</string>
+    <string name="settings">Settings</string>
+    <string name="settings_show_web_apps">Show Web Apps tab</string>
+    <string name="settings_hub_url">Web Apps Hub URL</string>
+    <string name="settings_hub_hint">Optional. Leave empty to add apps manually.</string>
+    <string name="settings_hub_preset">Use Pocket Kit Apps hub</string>
+    <string name="settings_saved">Settings saved</string>
+</resources>

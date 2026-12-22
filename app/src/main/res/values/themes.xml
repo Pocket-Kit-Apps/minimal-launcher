@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Minimal" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/oled_black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:colorAccent">@color/text_primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_secondary</item>
+        <item name="android:navigationBarDividerColor">@android:color/transparent</item>
+        <item name="android:windowActivityTransitions">false</item>
+        <item name="android:alertDialogTheme">@style/Theme.Minimal.Dialog</item>
+        <item name="android:popupMenuStyle">@style/Theme.Minimal.Popup</item>
+        <item name="colorControlNormal">@color/text_secondary</item>
+        <item name="colorControlActivated">@color/text_primary</item>
+    </style>
+
+    <style name="Theme.Minimal.Dialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:background">@color/oled_black</item>
+        <item name="android:windowBackground">@color/oled_black</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:colorAccent">@color/text_primary</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Theme.Minimal.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Theme.Minimal.DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Theme.Minimal.DialogButton</item>
+    </style>
+
+    <style name="Theme.Minimal.DialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="Theme.Minimal.Popup" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@color/oled_black</item>
+    </style>
+</resources>

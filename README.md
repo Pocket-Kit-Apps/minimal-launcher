@@ -1,0 +1,59 @@
+# Minimal
+
+A small, no-nonsense home launcher for GrapheneOS on Pixel (Android 15/16). OLED black, optional Web Apps, no Google Play Services, no analytics.
+
+Package ID: `io.github.pocketkitapps.minimal`
+
+## Features
+
+- Registers as a Home app (`HOME` + `DEFAULT`)
+- **Home**: live clock, date, battery, pinned Android and web apps
+- **Apps**: alphabetical tray, search, pin / App Info / Uninstall
+- **Web Apps** (optional): add any web app by name and URL, or import a hub page
+- Opens web apps in the default browser so existing site data stays put
+- Settings: show or hide the Web Apps tab, and set an optional hub URL
+
+## GrapheneOS setup
+
+1. Copy `minimal-launcher.apk` to the phone.
+2. Install it (allow installs from the file manager or browser you use).
+3. Open **Settings → Apps → Default apps → Home app** and choose **Minimal**.
+
+Back on Home does nothing. Back on Web Apps, Apps, or Settings returns to Home.
+
+## Optional Web Apps tab
+
+The Web Apps tab starts in manual mode: the hub URL is empty, and you can add any individual web apps you want.
+
+To import a list:
+
+1. Open the subtle settings icon on Home.
+2. Leave **Show Web Apps tab** on, or turn it off to keep only **Home** and **Apps**.
+3. Paste any hub URL, or tap **Use Pocket Kit Apps hub** to fill `https://pocket-kit-apps.github.io/`. The preset is optional and never applied automatically.
+4. Save, then refresh the Web Apps tab.
+
+Minimal can read both common hub formats:
+
+- links such as `<a class="app" href="/notes/"><b>Notes</b><span>Quick notes</span></a>`
+- card pages that pair an app link with a separate **Source code** link (those source links are skipped)
+
+The imported list is cached so the tab opens instantly and still works offline.
+
+## Permissions
+
+- `INTERNET` — refresh an optional hub URL
+- `<queries>` for launchable apps and https links
+
+## Build from source
+
+Requires JDK 17+ and Android SDK 35.
+
+```bash
+./gradlew test assembleRelease
+```
+
+The release APK is `app/build/outputs/apk/release/app-release.apk`. Sign it with your own keystore before sideloading a build you distribute.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Pocket Kit Apps contributors.
