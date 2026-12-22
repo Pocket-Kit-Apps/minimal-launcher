@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.BatteryManager
@@ -14,26 +15,18 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.Switch
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import io.github.pocketkitapps.minimal.apps.InstalledAppsRepository
 import io.github.pocketkitapps.minimal.data.AppsPageParser
+import io.github.pocketkitapps.minimal.data.HiddenWebApps
 import io.github.pocketkitapps.minimal.data.InstalledApp
 import io.github.pocketkitapps.minimal.data.LauncherSettings
 import io.github.pocketkitapps.minimal.data.LauncherStore
@@ -43,9 +36,14 @@ import io.github.pocketkitapps.minimal.data.PinLogic
 import io.github.pocketkitapps.minimal.data.SettingsCodec
 import io.github.pocketkitapps.minimal.data.WebApp
 import io.github.pocketkitapps.minimal.data.WebAppsFetcher
+import io.github.pocketkitapps.minimal.data.WebIconCache
+import io.github.pocketkitapps.minimal.data.WebIconFetcher
 import io.github.pocketkitapps.minimal.ui.AppRow
-import io.github.pocketkitapps.minimal.ui.AppRowAdapter
 import io.github.pocketkitapps.minimal.ui.IconRenderer
+import io.github.pocketkitapps.minimal.ui.LauncherScreen
+import io.github.pocketkitapps.minimal.ui.LauncherTab
+import io.github.pocketkitapps.minimal.ui.LauncherUiState
+import io.github.pocketkitapps.minimal.ui.TabPagerLogic
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -53,46 +51,24 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
-    private enum class Tab { HOME, WEB, APPS }
-
     private lateinit var store: LauncherStore
     private lateinit var pins: PinLogic
     private lateinit var installedRepo: InstalledAppsRepository
     private lateinit var icons: IconRenderer
+    private lateinit var webIcons: WebIconCache
     private lateinit var settings: LauncherSettings
 
-    private lateinit var panelHome: View
-    private lateinit var panelWeb: View
-    private lateinit var panelApps: View
-    private lateinit var panelSettings: View
-    private lateinit var tabHome: TextView
-    private lateinit var tabWeb: TextView
-    private lateinit var tabApps: TextView
-    private lateinit var homeTime: TextView
-    private lateinit var homeDate: TextView
-    private lateinit var homeBattery: TextView
-    private lateinit var homeEmpty: TextView
-    private lateinit var webSwipe: SwipeRefreshLayout
-    private lateinit var webEmpty: TextView
-    private lateinit var webRefresh: View
-    private lateinit var appsSearch: EditText
-    private lateinit var settingsShowWeb: Switch
-    private lateinit var settingsHubUrl: EditText
+    private val ui = LauncherUiState()
 
-    private lateinit var homeAdapter: AppRowAdapter
-    private lateinit var webAdapter: AppRowAdapter
-    private lateinit var appsAdapter: AppRowAdapter
-
-    private var currentTab = Tab.HOME
-    private var settingsOpen = false
     private var installedApps: List<InstalledApp> = emptyList()
     private var hubApps: List<WebApp> = emptyList()
     private var customApps: List<WebApp> = emptyList()
-    private var searchQuery: String = ""
+    private var hiddenWebUrls: Set<String> = emptySet()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
-    private val iconIo = Executors.newFixedThreadPool(2)
+    private val iconIo = Executors.newFixedThreadPool(3)
+    private val webIconInFlight = mutableSetOf<String>()
 
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dateFormat = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault())
@@ -142,32 +118,56 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
 
-        setContentView(R.layout.activity_main)
-        bindViews()
-        applyInsets()
-
         store = LauncherStore(this)
         pins = store.loadPins()
         installedRepo = InstalledAppsRepository(this)
         icons = IconRenderer(this)
+        webIcons = WebIconCache(this)
         settings = store.loadSettings()
         hubApps = if (settings.hubUrl.isBlank()) emptyList() else store.loadCachedHubApps()
         customApps = store.loadCustomWebApps()
+        hiddenWebUrls = store.loadHiddenWebAppUrls()
 
-        setupLists()
-        setupTabs()
-        setupSearch()
-        setupWebActions()
-        setupSettings()
-        setupBack()
-
+        ui.showWebApps = settings.showWebAppsTab
+        ui.hubUrl = settings.hubUrl
+        ui.currentTab = LauncherTab.HOME
         applyWebAppsVisibility()
+        refreshHiddenWebAppsUi()
+
+        setContent {
+            LauncherScreen(
+                state = ui,
+                onTabSelected = { selectTab(it) },
+                onOpenSettings = { openSettings() },
+                onCloseSettings = { closeSettings() },
+                onShowWebAppsChanged = { setShowWebApps(it) },
+                onHubUrlChanged = { ui.hubUrl = it },
+                onUseHubPreset = {
+                    ui.hubUrl = AppsPageParser.POCKET_KIT_HUB
+                    saveHubUrlAndRefresh(AppsPageParser.POCKET_KIT_HUB)
+                },
+                onSaveHubUrl = { saveHubUrlFromField() },
+                onUnhideWebApp = { unhideWebApp(it) },
+                onRestoreHiddenWebApps = { restoreHiddenWebApps() },
+                onSearchChanged = {
+                    ui.searchQuery = it
+                    renderApps()
+                },
+                onRefreshWeb = { refreshWebTab(showSpinner = true) },
+                onAddWebApp = { showAddWebAppDialog() },
+                onRowClick = { tab, row -> onRowClick(tab, row) },
+                onRowLongClick = { tab, row -> onRowLongClick(tab, row) },
+            )
+        }
+
+        setupBack()
         refreshInstalledApps()
         renderHome()
         renderWebApps()
-        showTab(Tab.HOME)
         if (settings.hubUrl.isNotBlank()) {
             refreshHubApps(showSpinner = false)
+        } else {
+            refreshWebIcons(force = false)
         }
     }
 
@@ -198,10 +198,11 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
-            appsSearch.setText("")
+            ui.searchQuery = ""
             hideKeyboard()
             closeSettings()
-            showTab(Tab.HOME)
+            selectTab(LauncherTab.HOME)
+            renderApps()
         }
     }
 
@@ -211,166 +212,73 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun bindViews() {
-        panelHome = findViewById(R.id.panel_home)
-        panelWeb = findViewById(R.id.panel_web)
-        panelApps = findViewById(R.id.panel_apps)
-        panelSettings = findViewById(R.id.panel_settings)
-        tabHome = findViewById(R.id.tab_home)
-        tabWeb = findViewById(R.id.tab_web)
-        tabApps = findViewById(R.id.tab_apps)
-        homeTime = findViewById(R.id.home_time)
-        homeDate = findViewById(R.id.home_date)
-        homeBattery = findViewById(R.id.home_battery)
-        homeEmpty = findViewById(R.id.home_empty)
-        webSwipe = findViewById(R.id.web_swipe)
-        webEmpty = findViewById(R.id.web_empty)
-        webRefresh = findViewById(R.id.web_refresh)
-        appsSearch = findViewById(R.id.apps_search)
-        settingsShowWeb = findViewById(R.id.settings_show_web)
-        settingsHubUrl = findViewById(R.id.settings_hub_url)
-    }
-
-    private fun applyInsets() {
-        val root = findViewById<View>(R.id.root)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-    }
-
-    private fun setupLists() {
-        homeAdapter = AppRowAdapter(
-            onClick = { row -> openHomeRow(row) },
-            onLongClick = { row, _ -> showHomeMenu(row) },
-        )
-        webAdapter = AppRowAdapter(
-            onClick = { row -> openWebApp(row.id) },
-            onLongClick = { row, _ -> showWebMenu(row) },
-        )
-        appsAdapter = AppRowAdapter(
-            onClick = { row -> openInstalled(row.id) },
-            onLongClick = { row, _ -> showAppsMenu(row) },
-        )
-        findViewById<RecyclerView>(R.id.home_list).apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
-            adapter = homeAdapter
-        }
-        findViewById<RecyclerView>(R.id.web_list).apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
-            adapter = webAdapter
-        }
-        findViewById<RecyclerView>(R.id.apps_list).apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
-            adapter = appsAdapter
-        }
-        webSwipe.setColorSchemeColors(Color.WHITE)
-        webSwipe.setProgressBackgroundColorSchemeColor(Color.BLACK)
-        webSwipe.setOnRefreshListener { refreshHubApps(showSpinner = true) }
-    }
-
-    private fun setupTabs() {
-        tabHome.setOnClickListener { showTab(Tab.HOME) }
-        tabWeb.setOnClickListener { showTab(Tab.WEB) }
-        tabApps.setOnClickListener { showTab(Tab.APPS) }
-        findViewById<View>(R.id.home_settings).setOnClickListener { openSettings() }
-    }
-
-    private fun setupSearch() {
-        appsSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                searchQuery = s?.toString().orEmpty()
-                renderApps()
-            }
-        })
-    }
-
-    private fun setupWebActions() {
-        webRefresh.setOnClickListener { refreshHubApps(showSpinner = true) }
-        findViewById<View>(R.id.web_add).setOnClickListener { showAddWebAppDialog() }
-    }
-
-    private fun setupSettings() {
-        settingsShowWeb.isChecked = settings.showWebAppsTab
-        settingsHubUrl.setText(settings.hubUrl)
-        settingsShowWeb.setOnCheckedChangeListener { _, checked ->
-            settings = SettingsCodec.withShowWebAppsTab(settings, checked)
-            store.saveSettings(settings)
-            applyWebAppsVisibility()
-            if (!checked && currentTab == Tab.WEB) showTab(Tab.HOME)
-            renderHome()
-        }
-        findViewById<View>(R.id.settings_hub_preset).setOnClickListener {
-            settingsHubUrl.setText(AppsPageParser.POCKET_KIT_HUB)
-            saveHubUrlAndRefresh(AppsPageParser.POCKET_KIT_HUB)
-        }
-        findViewById<View>(R.id.settings_save).setOnClickListener {
-            val normalized = AppsPageParser.normalizeHubUrl(settingsHubUrl.text?.toString().orEmpty())
-            if (normalized == null) {
-                Toast.makeText(this, R.string.invalid_hub_url, Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            saveHubUrlAndRefresh(normalized)
-            Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
-        }
-        findViewById<View>(R.id.settings_close).setOnClickListener { closeSettings() }
-    }
-
     private fun setupBack() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (settingsOpen) {
+                if (ui.settingsOpen) {
                     closeSettings()
                     return
                 }
-                if (currentTab != Tab.HOME) {
-                    appsSearch.setText("")
+                if (ui.currentTab != LauncherTab.HOME) {
+                    ui.searchQuery = ""
                     hideKeyboard()
-                    showTab(Tab.HOME)
+                    selectTab(LauncherTab.HOME)
+                    renderApps()
                 }
             }
         })
     }
 
     private fun openSettings() {
-        settingsOpen = true
-        settingsShowWeb.isChecked = settings.showWebAppsTab
-        settingsHubUrl.setText(settings.hubUrl)
-        panelHome.visibility = View.GONE
-        panelWeb.visibility = View.GONE
-        panelApps.visibility = View.GONE
-        panelSettings.visibility = View.VISIBLE
+        ui.settingsOpen = true
+        ui.showWebApps = settings.showWebAppsTab
+        ui.hubUrl = settings.hubUrl
+        refreshHiddenWebAppsUi()
         hideKeyboard()
     }
 
     private fun closeSettings() {
-        if (!settingsOpen) return
-        settingsOpen = false
-        panelSettings.visibility = View.GONE
-        showTab(currentTab)
+        if (!ui.settingsOpen) return
+        ui.settingsOpen = false
+        selectTab(ui.currentTab)
+    }
+
+    private fun setShowWebApps(checked: Boolean) {
+        settings = SettingsCodec.withShowWebAppsTab(settings, checked)
+        store.saveSettings(settings)
+        ui.showWebApps = checked
+        applyWebAppsVisibility()
+        val (tab, _) = TabPagerLogic.remapAfterToggle(ui.currentTab, checked)
+        ui.currentTab = tab
+        renderHome()
     }
 
     private fun applyWebAppsVisibility() {
-        tabWeb.visibility = if (settings.showWebAppsTab) View.VISIBLE else View.GONE
-        homeEmpty.setText(
+        ui.showWebApps = settings.showWebAppsTab
+        ui.homeEmptyText = getString(
             if (settings.showWebAppsTab) R.string.home_empty_with_web else R.string.home_empty_apps_only,
         )
-        val hasHub = settings.hubUrl.isNotBlank()
-        webRefresh.visibility = if (hasHub) View.VISIBLE else View.GONE
-        webSwipe.isEnabled = hasHub
+    }
+
+    private fun saveHubUrlFromField() {
+        val normalized = AppsPageParser.normalizeHubUrl(ui.hubUrl)
+        if (normalized == null) {
+            Toast.makeText(this, R.string.invalid_hub_url, Toast.LENGTH_SHORT).show()
+            return
+        }
+        saveHubUrlAndRefresh(normalized)
+        Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
     }
 
     private fun saveHubUrlAndRefresh(hubUrl: String) {
         settings = SettingsCodec.withHubUrl(settings, hubUrl)
         store.saveSettings(settings)
-        settingsHubUrl.setText(settings.hubUrl)
+        ui.hubUrl = settings.hubUrl
         if (settings.hubUrl.isBlank()) {
             hubApps = emptyList()
             store.clearHubApps()
             applyWebAppsVisibility()
+            refreshHiddenWebAppsUi()
             renderWebApps()
             renderHome()
         } else {
@@ -379,24 +287,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showTab(tab: Tab) {
-        val target = if (tab == Tab.WEB && !settings.showWebAppsTab) Tab.HOME else tab
-        currentTab = target
-        if (settingsOpen) return
-        panelSettings.visibility = View.GONE
-        panelHome.visibility = if (target == Tab.HOME) View.VISIBLE else View.GONE
-        panelWeb.visibility = if (target == Tab.WEB) View.VISIBLE else View.GONE
-        panelApps.visibility = if (target == Tab.APPS) View.VISIBLE else View.GONE
-        tabHome.setTextColor(if (target == Tab.HOME) Color.WHITE else Color.parseColor("#888888"))
-        tabWeb.setTextColor(if (target == Tab.WEB) Color.WHITE else Color.parseColor("#888888"))
-        tabApps.setTextColor(if (target == Tab.APPS) Color.WHITE else Color.parseColor("#888888"))
-        if (target != Tab.APPS) hideKeyboard()
+    private fun selectTab(tab: LauncherTab) {
+        if (ui.settingsOpen) {
+            ui.settingsOpen = false
+        }
+        val target = TabPagerLogic.clampTab(tab, settings.showWebAppsTab)
+        ui.currentTab = target
+        if (target != LauncherTab.APPS) hideKeyboard()
     }
 
     private fun updateClock() {
         val now = Date()
-        homeTime.text = timeFormat.format(now)
-        homeDate.text = dateFormat.format(now)
+        ui.time = timeFormat.format(now)
+        ui.date = dateFormat.format(now)
     }
 
     private fun updateBattery(intent: Intent) {
@@ -407,7 +310,7 @@ class MainActivity : AppCompatActivity() {
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val charging = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
-        homeBattery.text = if (charging) {
+        ui.battery = if (charging) {
             "$percent%  ·  ${getString(R.string.charging)}"
         } else {
             "$percent%"
@@ -429,20 +332,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun allWebApps(): List<WebApp> {
+    private fun knownWebApps(): List<WebApp> {
         val hubUrls = hubApps.map { it.url }.toSet()
         return hubApps + customApps.filter { it.url !in hubUrls }
     }
 
+    private fun visibleWebApps(): List<WebApp> = HiddenWebApps.visibleApps(knownWebApps(), hiddenWebUrls)
+
+    private fun persistHiddenWebApps() {
+        store.saveHiddenWebAppUrls(hiddenWebUrls)
+        refreshHiddenWebAppsUi()
+    }
+
+    private fun refreshHiddenWebAppsUi() {
+        ui.hiddenWebApps = HiddenWebApps.hiddenItems(hiddenWebUrls, knownWebApps())
+    }
+
+    private fun hideWebApp(app: WebApp) {
+        hiddenWebUrls = HiddenWebApps.hide(hiddenWebUrls, app.url)
+        persistHiddenWebApps()
+        renderWebApps()
+        renderHome()
+    }
+
+    private fun unhideWebApp(url: String) {
+        hiddenWebUrls = HiddenWebApps.unhide(hiddenWebUrls, url)
+        persistHiddenWebApps()
+        renderWebApps()
+        renderHome()
+        refreshWebIcons(force = false)
+    }
+
+    private fun restoreHiddenWebApps() {
+        hiddenWebUrls = HiddenWebApps.restoreAll()
+        persistHiddenWebApps()
+        renderWebApps()
+        renderHome()
+        refreshWebIcons(force = false)
+    }
+
     private fun renderHome() {
-        val webByUrl = allWebApps().associateBy { it.url }
+        val webByUrl = knownWebApps().associateBy { it.url }
         val androidByKey = installedApps.associateBy { it.pinKey }
         val rows = pins.snapshot().mapNotNull { pin ->
             when (pin.kind) {
                 PinKind.WEB -> {
+                    if (HiddenWebApps.isHidden(hiddenWebUrls, pin.key)) return@mapNotNull null
                     val app = webByUrl[pin.key]
                     val title = app?.name ?: pin.label
-                    AppRow(id = homeRowId(pin), title = title, icon = icons.webAppIcon())
+                    AppRow(id = homeRowId(pin), title = title, icon = webIconFor(pin.key, title))
                 }
                 PinKind.ANDROID -> {
                     val app = androidByKey[pin.key] ?: return@mapNotNull null
@@ -451,51 +389,47 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        homeAdapter.submit(rows)
-        homeEmpty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-        findViewById<RecyclerView>(R.id.home_list).visibility =
-            if (rows.isEmpty()) View.INVISIBLE else View.VISIBLE
-        loadMissingHomeIcons(rows)
+        ui.homeRows = rows
+        loadMissingHomeIcons()
+        refreshWebIcons(force = false)
     }
 
     private fun renderWebApps() {
-        val rows = allWebApps().map { app ->
+        ui.webRows = visibleWebApps().map { app ->
             AppRow(
                 id = app.url,
                 title = app.name,
                 subtitle = app.description.ifBlank { null },
-                icon = icons.webAppIcon(),
+                icon = webIconFor(app.url, app.name),
             )
         }
-        webAdapter.submit(rows)
-        webEmpty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        refreshWebIcons(force = false)
     }
 
     private fun renderApps() {
-        val query = searchQuery.trim()
+        val query = ui.searchQuery.trim()
         val filtered = if (query.isEmpty()) {
             installedApps
         } else {
             installedApps.filter { it.label.contains(query, ignoreCase = true) }
         }
-        val rows = filtered.map { app ->
+        ui.appRows = filtered.map { app ->
             AppRow(
                 id = app.pinKey,
                 title = app.label,
                 icon = icons.cachedAndroidIcon(app.pinKey),
             )
         }
-        appsAdapter.submit(rows)
         loadMissingAppIcons(filtered)
     }
 
-    private fun loadMissingHomeIcons(rows: List<AppRow>) {
+    private fun loadMissingHomeIcons() {
         for (pin in pins.snapshot()) {
             if (pin.kind != PinKind.ANDROID) continue
             val app = installedApps.firstOrNull { it.pinKey == pin.key } ?: continue
             if (icons.cachedAndroidIcon(app.pinKey) != null) continue
             loadAndroidIcon(app) { bitmap ->
-                homeAdapter.updateIcon(homeRowId(pin), bitmap)
+                updateHomeIcon(homeRowId(pin), bitmap)
             }
         }
     }
@@ -504,14 +438,14 @@ class MainActivity : AppCompatActivity() {
         for (app in apps) {
             if (icons.cachedAndroidIcon(app.pinKey) != null) continue
             loadAndroidIcon(app) { bitmap ->
-                appsAdapter.updateIcon(app.pinKey, bitmap)
+                updateAppIcon(app.pinKey, bitmap)
                 val pin = pins.snapshot().firstOrNull { it.kind == PinKind.ANDROID && it.key == app.pinKey }
-                if (pin != null) homeAdapter.updateIcon(homeRowId(pin), bitmap)
+                if (pin != null) updateHomeIcon(homeRowId(pin), bitmap)
             }
         }
     }
 
-    private fun loadAndroidIcon(app: InstalledApp, onReady: (android.graphics.Bitmap) -> Unit) {
+    private fun loadAndroidIcon(app: InstalledApp, onReady: (Bitmap) -> Unit) {
         val user = installedRepo.userForSerial(app.userSerial) ?: return
         iconIo.execute {
             val bitmap = icons.loadAndroidIcon(app.pinKey, app.packageName, app.activityName, user)
@@ -519,10 +453,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateHomeIcon(id: String, icon: Bitmap) {
+        ui.homeRows = ui.homeRows.map { if (it.id == id) it.copy(icon = icon) else it }
+    }
+
+    private fun updateWebIcon(id: String, icon: Bitmap) {
+        ui.webRows = ui.webRows.map { if (it.id == id) it.copy(icon = icon) else it }
+    }
+
+    private fun updateAppIcon(id: String, icon: Bitmap) {
+        ui.appRows = ui.appRows.map { if (it.id == id) it.copy(icon = icon) else it }
+    }
+
     private fun homeRowId(pin: PinItem): String = "${pin.kind.name}:${pin.key}"
 
     private fun persistPins() {
         store.savePins(pins)
+    }
+
+    private fun onRowClick(tab: LauncherTab, row: AppRow) {
+        when (tab) {
+            LauncherTab.HOME -> openHomeRow(row)
+            LauncherTab.WEB -> openWebApp(row.id)
+            LauncherTab.APPS -> openInstalled(row.id)
+        }
+    }
+
+    private fun onRowLongClick(tab: LauncherTab, row: AppRow) {
+        when (tab) {
+            LauncherTab.HOME -> showHomeMenu(row)
+            LauncherTab.WEB -> showWebMenu(row)
+            LauncherTab.APPS -> showAppsMenu(row)
+        }
     }
 
     private fun openHomeRow(row: AppRow) {
@@ -601,10 +563,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWebMenu(row: AppRow) {
-        val app = allWebApps().firstOrNull { it.url == row.id } ?: return
+        val app = visibleWebApps().firstOrNull { it.url == row.id } ?: return
         val pinned = pins.isPinned(PinKind.WEB, app.url)
         val labels = mutableListOf(
             getString(if (pinned) R.string.unpin_from_home else R.string.pin_to_home),
+            getString(R.string.hide),
         )
         if (app.custom) labels += getString(R.string.delete)
         AlertDialog.Builder(this)
@@ -616,6 +579,7 @@ class MainActivity : AppCompatActivity() {
                         persistPins()
                         renderHome()
                     }
+                    getString(R.string.hide) -> hideWebApp(app)
                     getString(R.string.delete) -> deleteCustomWebApp(app)
                 }
             }
@@ -676,13 +640,23 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.invalid_web_app, Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                if (allWebApps().any { it.url == url }) {
-                    Toast.makeText(this, R.string.invalid_web_app, Toast.LENGTH_SHORT).show()
+                val existing = knownWebApps().firstOrNull {
+                    it.url == url || HiddenWebApps.normalizeUrl(it.url) == HiddenWebApps.normalizeUrl(url)
+                }
+                if (existing != null) {
+                    if (HiddenWebApps.isHidden(hiddenWebUrls, existing.url)) {
+                        unhideWebApp(existing.url)
+                    } else {
+                        Toast.makeText(this, R.string.invalid_web_app, Toast.LENGTH_SHORT).show()
+                    }
                     return@setPositiveButton
                 }
                 customApps = customApps + WebApp(name = name, url = url, custom = true)
                 store.saveCustomWebApps(customApps)
+                webIcons.remove(url)
                 renderWebApps()
+                renderHome()
+                refreshWebIcons(force = true, onlyUrl = url)
             }
             .show()
     }
@@ -690,35 +664,77 @@ class MainActivity : AppCompatActivity() {
     private fun deleteCustomWebApp(app: WebApp) {
         customApps = customApps.filterNot { it.url == app.url }
         store.saveCustomWebApps(customApps)
+        hiddenWebUrls = HiddenWebApps.unhide(hiddenWebUrls, app.url)
+        persistHiddenWebApps()
         pins.unpin(PinKind.WEB, app.url)
         persistPins()
         renderWebApps()
         renderHome()
     }
 
+    private fun webIconFor(url: String, name: String): Bitmap {
+        val cached = webIcons.get(url)
+        return if (cached != null) icons.monochromeWebIcon(cached) else icons.monogram(name)
+    }
+
+    private fun refreshWebTab(showSpinner: Boolean) {
+        if (settings.hubUrl.isNotBlank()) {
+            refreshHubApps(showSpinner)
+        } else {
+            if (showSpinner) ui.refreshing = true
+            refreshWebIcons(force = true)
+            ui.refreshing = false
+        }
+    }
+
+    private fun refreshWebIcons(force: Boolean, onlyUrl: String? = null) {
+        val apps = visibleWebApps().filter { onlyUrl == null || it.url == onlyUrl }
+        for (app in apps) {
+            if (!force && webIcons.get(app.url) != null) continue
+            val started = synchronized(webIconInFlight) { webIconInFlight.add(app.url) }
+            if (!started) continue
+            if (force) webIcons.remove(app.url)
+            iconIo.execute {
+                val decoded = runCatching { WebIconFetcher.fetchIcon(app.url) }.getOrNull()
+                if (decoded != null) webIcons.put(app.url, decoded)
+                synchronized(webIconInFlight) { webIconInFlight.remove(app.url) }
+                mainHandler.post {
+                    val icon = webIconFor(app.url, app.name)
+                    updateWebIcon(app.url, icon)
+                    val pin = pins.snapshot().firstOrNull { it.kind == PinKind.WEB && it.key == app.url }
+                    if (pin != null) updateHomeIcon(homeRowId(pin), icon)
+                }
+            }
+        }
+    }
+
     private fun refreshHubApps(showSpinner: Boolean) {
         val hubUrl = settings.hubUrl
         if (hubUrl.isBlank()) {
-            webSwipe.isRefreshing = false
+            ui.refreshing = false
+            refreshWebIcons(force = showSpinner)
             return
         }
-        if (showSpinner) webSwipe.isRefreshing = true
+        if (showSpinner) ui.refreshing = true
         io.execute {
             val result = runCatching { WebAppsFetcher.fetch(hubUrl) }
             mainHandler.post {
-                webSwipe.isRefreshing = false
+                ui.refreshing = false
                 result.onSuccess { apps ->
                     hubApps = apps
                     store.saveHubApps(apps)
-                    val urls = allWebApps().map { it.url }.toSet()
+                    val urls = knownWebApps().map { it.url }.toSet()
                     pins.pruneMissingWeb(urls)
                     persistPins()
+                    refreshHiddenWebAppsUi()
                     renderWebApps()
                     renderHome()
+                    refreshWebIcons(force = showSpinner)
                 }.onFailure {
                     if (showSpinner) {
                         Toast.makeText(this, R.string.refresh_failed, Toast.LENGTH_SHORT).show()
                     }
+                    refreshWebIcons(force = showSpinner)
                 }
             }
         }
@@ -726,9 +742,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun hideKeyboard() {
         val imm = getSystemService(InputMethodManager::class.java)
-        val token = currentFocus?.windowToken ?: appsSearch.windowToken
+        val token = currentFocus?.windowToken ?: window.decorView.windowToken
         imm.hideSoftInputFromWindow(token, 0)
-        appsSearch.clearFocus()
-        settingsHubUrl.clearFocus()
+        currentFocus?.clearFocus()
     }
 }

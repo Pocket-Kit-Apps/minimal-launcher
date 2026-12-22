@@ -1,0 +1,23 @@
+package io.github.pocketkitapps.minimal.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.pocketkitapps.minimal.data.HiddenWebAppItem
+
+class LauncherUiState {
+    var time by mutableStateOf("")
+    var date by mutableStateOf("")
+    var battery by mutableStateOf("")
+    var homeRows by mutableStateOf<List<AppRow>>(emptyList())
+    var webRows by mutableStateOf<List<AppRow>>(emptyList())
+    var appRows by mutableStateOf<List<AppRow>>(emptyList())
+    var searchQuery by mutableStateOf("")
+    var showWebApps by mutableStateOf(true)
+    var hubUrl by mutableStateOf("")
+    var settingsOpen by mutableStateOf(false)
+    var refreshing by mutableStateOf(false)
+    var currentTab by mutableStateOf(LauncherTab.HOME)
+    var homeEmptyText by mutableStateOf("")
+    var hiddenWebApps by mutableStateOf<List<HiddenWebAppItem>>(emptyList())
+}

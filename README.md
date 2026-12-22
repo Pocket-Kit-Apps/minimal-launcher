@@ -10,8 +10,11 @@ Package ID: `io.github.pocketkitapps.minimal`
 - **Home**: live clock, date, battery, pinned Android and web apps
 - **Apps**: alphabetical tray, search, pin / App Info / Uninstall
 - **Web Apps** (optional): add any web app by name and URL, or import a hub page
+- Long-press a web app to hide it; restore hidden apps from Settings
+- Swipe left or right between the visible tabs, or tap the bottom tab bar
+- Web app icons are fetched from each app's own site, cached locally, and shown in monochrome
 - Opens web apps in the default browser so existing site data stays put
-- Settings: show or hide the Web Apps tab, and set an optional hub URL
+- Settings: show or hide the Web Apps tab, set an optional hub URL, and unhide hidden web apps
 
 ## GrapheneOS setup
 
@@ -41,7 +44,7 @@ The imported list is cached so the tab opens instantly and still works offline.
 
 ## Permissions
 
-- `INTERNET` — refresh an optional hub URL
+- `INTERNET` — refresh an optional hub URL and fetch web app icons from each app's own origin
 - `<queries>` for launchable apps and https links
 
 ## Build from source

@@ -55,6 +55,12 @@ class LauncherStore(context: Context) {
         prefs.edit().putString(KEY_CUSTOM, webAppsToJson(apps.map { it.copy(custom = true) })).apply()
     }
 
+    fun loadHiddenWebAppUrls(): Set<String> = HiddenWebApps.decode(prefs.getString(KEY_HIDDEN, null))
+
+    fun saveHiddenWebAppUrls(urls: Set<String>) {
+        prefs.edit().putString(KEY_HIDDEN, HiddenWebApps.encode(urls)).apply()
+    }
+
     private fun parsePins(raw: String): List<PinItem> {
         return try {
             val array = JSONArray(raw)
@@ -115,6 +121,7 @@ class LauncherStore(context: Context) {
         private const val KEY_PINS = "pins"
         private const val KEY_HUB_CACHE = "hub_apps"
         private const val KEY_CUSTOM = "custom_web_apps"
+        private const val KEY_HIDDEN = "hidden_web_apps"
         private const val KEY_SETTINGS = "settings"
     }
 }

@@ -22,6 +22,11 @@
     <string name="move_down">Move down</string>
     <string name="remove_from_home">Remove from Home</string>
     <string name="delete">Delete</string>
+    <string name="hide">Hide</string>
+    <string name="unhide">Unhide</string>
+    <string name="restore_all">Restore all</string>
+    <string name="settings_hidden_web_apps">Hidden web apps</string>
+    <string name="settings_hidden_web_apps_empty">No hidden web apps</string>
     <string name="charging">charging</string>
     <string name="refresh_failed">Could not refresh. Showing the saved list.</string>
     <string name="no_browser">No browser available to open this app.</string>
