@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -94,11 +97,14 @@ fun LauncherScreen(
             onPrimary = OledBlack,
         ),
     ) {
+        val topSafeInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+        val safeInsets = topSafeInsets.union(WindowInsets.navigationBars)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(OledBlack)
-                .windowInsetsPadding(WindowInsets.systemBars)
+                .windowInsetsPadding(safeInsets)
+                .padding(top = if (state.hideStatusBar) 28.dp else 0.dp)
                 .imePadding(),
         ) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -264,6 +270,80 @@ private fun TabBar(
 }
 
 @Composable
+private fun CompactHomeHeader(state: LauncherUiState) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 14.dp),
+    ) {
+        Text(
+            text = state.time,
+            color = TextPrimary,
+            fontSize = 42.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.04.em,
+        )
+        Text(
+            text = state.date,
+            color = Color(0xFFB3B3B3),
+            fontSize = 16.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (state.showHeaderBattery) {
+            Text(
+                text = state.battery,
+                color = Color(0xFFB3B3B3),
+                fontSize = 16.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CenteredHomeHeader(state: LauncherUiState) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = state.time,
+            style = TextStyle(
+                color = TextPrimary,
+                fontSize = 58.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = 0.02.em,
+                fontFeatureSettings = "tnum",
+                textAlign = TextAlign.Center,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = state.date,
+            color = Color(0xFFE6E6E6),
+            fontSize = 17.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+        )
+        if (state.showHeaderBattery) {
+            Text(
+                text = state.battery,
+                color = Color(0xFFE6E6E6),
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun HomePage(
     state: LauncherUiState,
     onRowClick: (AppRow) -> Unit,
@@ -271,32 +351,10 @@ private fun HomePage(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.showHeader) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 14.dp),
-            ) {
-                Text(
-                    text = state.time,
-                    color = TextPrimary,
-                    fontSize = 42.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.04.em,
-                )
-                Text(
-                    text = state.date,
-                    color = Color(0xFFB3B3B3),
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                if (state.showHeaderBattery) {
-                    Text(
-                        text = state.battery,
-                        color = Color(0xFFB3B3B3),
-                        fontSize = 16.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
+            if (state.hideStatusBar) {
+                CenteredHomeHeader(state)
+            } else {
+                CompactHomeHeader(state)
             }
             HorizontalDivider(
                 color = TextSecondary.copy(alpha = 0.35f),
