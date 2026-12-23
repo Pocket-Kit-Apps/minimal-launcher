@@ -37,6 +37,12 @@
     <string name="apps_header">Apps</string>
     <string name="settings">Settings</string>
     <string name="settings_show_web_apps">Show Web Apps tab</string>
+    <string name="settings_open_web_apps_fullscreen">Open web apps full-screen</string>
+    <string name="settings_web_apps_storage_note">Full-screen web apps store their data inside Minimal. Export a backup before uninstalling Minimal.</string>
+    <string name="settings_backup_web_app_data">Backup web app data</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="web_export_saved">Saved</string>
+    <string name="web_export_failed">Could not save file</string>
     <string name="settings_hide_status_bar">Hide system status bar</string>
     <string name="settings_show_header">Show clock &amp; date header</string>
     <string name="settings_show_header_battery">Show battery in header</string>
@@ -44,4 +50,13 @@
     <string name="settings_hub_hint">Optional. Leave empty to add apps manually.</string>
     <string name="settings_hub_preset">Use Pocket Kit Apps hub</string>
     <string name="settings_saved">Settings saved</string>
+    <string name="settings_notification_badges">Notification badges</string>
+    <string name="settings_badge_off">Off</string>
+    <string name="settings_badge_dot">Dot</string>
+    <string name="settings_badge_count">Count</string>
+    <string name="settings_notification_access_needed">Notification access needed</string>
+    <string name="settings_notification_access_active">Notification access active</string>
+    <string name="settings_open_notification_access">Open Notification Access</string>
+    <string name="settings_restricted_settings_tip">On GrapheneOS, if the toggle is grayed out, open App Info → ⋮ → Allow restricted settings first.</string>
+    <string name="settings_open_app_info">Open App Info</string>
 </resources>

@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.provider.Browser
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -31,11 +32,13 @@ import io.github.pocketkitapps.minimal.data.HiddenWebApps
 import io.github.pocketkitapps.minimal.data.InstalledApp
 import io.github.pocketkitapps.minimal.data.LauncherSettings
 import io.github.pocketkitapps.minimal.data.LauncherStore
+import io.github.pocketkitapps.minimal.data.NotificationBadgeMode
 import io.github.pocketkitapps.minimal.data.PinItem
 import io.github.pocketkitapps.minimal.data.PinKind
 import io.github.pocketkitapps.minimal.data.PinLogic
 import io.github.pocketkitapps.minimal.data.SettingsCodec
 import io.github.pocketkitapps.minimal.data.WebApp
+import io.github.pocketkitapps.minimal.data.WebAppBackup
 import io.github.pocketkitapps.minimal.data.WebAppSort
 import io.github.pocketkitapps.minimal.data.WebAppsFetcher
 import io.github.pocketkitapps.minimal.data.WebIconCache
@@ -45,7 +48,15 @@ import io.github.pocketkitapps.minimal.ui.IconRenderer
 import io.github.pocketkitapps.minimal.ui.LauncherScreen
 import io.github.pocketkitapps.minimal.ui.LauncherTab
 import io.github.pocketkitapps.minimal.ui.LauncherUiState
+import io.github.pocketkitapps.minimal.notifications.NotificationBadgeStore
 import io.github.pocketkitapps.minimal.ui.TabPagerLogic
+import io.github.pocketkitapps.minimal.web.WebAppActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,6 +77,9 @@ class MainActivity : AppCompatActivity() {
     private var hubApps: List<WebApp> = emptyList()
     private var customApps: List<WebApp> = emptyList()
     private var hiddenWebUrls: Set<String> = emptySet()
+    private var badgeCounts: Map<String, Int> = emptyMap()
+    private val badgeJob = SupervisorJob()
+    private val badgeScope = CoroutineScope(badgeJob + Dispatchers.Main.immediate)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -132,6 +146,7 @@ class MainActivity : AppCompatActivity() {
 
         ui.showWebApps = settings.showWebAppsTab
         ui.hubUrl = settings.hubUrl
+        ui.configuredHubUrl = settings.hubUrl
         ui.currentTab = LauncherTab.HOME
         applyDisplaySettings()
         applyWebAppsVisibility()
@@ -145,9 +160,14 @@ class MainActivity : AppCompatActivity() {
                 onOpenSettings = { openSettings() },
                 onCloseSettings = { closeSettings() },
                 onShowWebAppsChanged = { setShowWebApps(it) },
+                onOpenWebAppsInWebViewChanged = { setOpenWebAppsInWebView(it) },
+                onBackupWebAppData = { openHubBackup() },
                 onHideStatusBarChanged = { setHideStatusBar(it) },
                 onShowHeaderChanged = { setShowHeader(it) },
                 onShowHeaderBatteryChanged = { setShowHeaderBattery(it) },
+                onNotificationBadgeModeChanged = { setNotificationBadgeMode(it) },
+                onOpenNotificationAccess = { openNotificationAccess() },
+                onOpenOwnAppInfo = { openOwnAppInfo() },
                 onHubUrlChanged = { ui.hubUrl = it },
                 onUseHubPreset = {
                     ui.hubUrl = AppsPageParser.POCKET_KIT_HUB
@@ -193,6 +213,14 @@ class MainActivity : AppCompatActivity() {
         mainHandler.post(clockTick)
         refreshInstalledApps()
         applyStatusBarVisibility()
+        refreshNotificationAccess()
+        badgeScope.launch {
+            NotificationBadgeStore.counts.collect { counts ->
+                badgeCounts = counts
+                renderHome()
+                renderApps()
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -206,6 +234,7 @@ class MainActivity : AppCompatActivity() {
         unregisterReceiver(batteryReceiver)
         unregisterReceiver(timeReceiver)
         mainHandler.removeCallbacks(clockTick)
+        badgeJob.cancelChildren()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -222,6 +251,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         io.shutdownNow()
         iconIo.shutdownNow()
+        badgeJob.cancel()
         super.onDestroy()
     }
 
@@ -246,7 +276,9 @@ class MainActivity : AppCompatActivity() {
         ui.settingsOpen = true
         ui.showWebApps = settings.showWebAppsTab
         ui.hubUrl = settings.hubUrl
+        ui.configuredHubUrl = settings.hubUrl
         applyDisplaySettings()
+        refreshNotificationAccess()
         refreshHiddenWebAppsUi()
         hideKeyboard()
     }
@@ -290,6 +322,50 @@ class MainActivity : AppCompatActivity() {
         ui.hideStatusBar = settings.hideStatusBar
         ui.showHeader = settings.showHeader
         ui.showHeaderBattery = settings.showHeaderBattery
+        ui.notificationBadgeMode = settings.notificationBadgeMode
+        ui.openWebAppsInWebView = settings.openWebAppsInWebView
+    }
+
+    private fun setOpenWebAppsInWebView(openInWebView: Boolean) {
+        settings = SettingsCodec.withOpenWebAppsInWebView(settings, openInWebView)
+        store.saveSettings(settings)
+        applyDisplaySettings()
+    }
+
+    private fun setNotificationBadgeMode(mode: NotificationBadgeMode) {
+        settings = SettingsCodec.withNotificationBadgeMode(settings, mode)
+        store.saveSettings(settings)
+        applyDisplaySettings()
+        refreshNotificationAccess()
+        renderHome()
+        renderApps()
+    }
+
+    private fun refreshNotificationAccess() {
+        ui.notificationAccessGranted = isNotificationAccessGranted()
+    }
+
+    private fun isNotificationAccessGranted(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        return enabled.split(':').any { component ->
+            component.substringBefore('/').equals(packageName, ignoreCase = false) ||
+                component.contains(packageName)
+        }
+    }
+
+    private fun openNotificationAccess() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: Exception) {
+            openOwnAppInfo()
+        }
+    }
+
+    private fun openOwnAppInfo() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+        startActivity(intent)
     }
 
     private fun applyStatusBarVisibility() {
@@ -325,6 +401,7 @@ class MainActivity : AppCompatActivity() {
         settings = SettingsCodec.withHubUrl(settings, hubUrl)
         store.saveSettings(settings)
         ui.hubUrl = settings.hubUrl
+        ui.configuredHubUrl = settings.hubUrl
         if (settings.hubUrl.isBlank()) {
             hubApps = emptyList()
             store.clearHubApps()
@@ -437,7 +514,12 @@ class MainActivity : AppCompatActivity() {
                 PinKind.ANDROID -> {
                     val app = androidByKey[pin.key] ?: return@mapNotNull null
                     val cached = icons.cachedAndroidIcon(app.pinKey)
-                    AppRow(id = homeRowId(pin), title = app.label, icon = cached)
+                    AppRow(
+                        id = homeRowId(pin),
+                        title = app.label,
+                        icon = cached,
+                        badgeCount = badgeCountFor(app.packageName),
+                    )
                 }
             }
         }
@@ -458,6 +540,12 @@ class MainActivity : AppCompatActivity() {
         refreshWebIcons(force = false)
     }
 
+    private fun badgeCountFor(packageName: String): Int {
+        if (settings.notificationBadgeMode == NotificationBadgeMode.OFF) return 0
+        if (!ui.notificationAccessGranted) return 0
+        return badgeCounts[packageName] ?: 0
+    }
+
     private fun renderApps() {
         val query = ui.searchQuery.trim()
         val filtered = if (query.isEmpty()) {
@@ -470,6 +558,7 @@ class MainActivity : AppCompatActivity() {
                 id = app.pinKey,
                 title = app.label,
                 icon = icons.cachedAndroidIcon(app.pinKey),
+                badgeCount = badgeCountFor(app.packageName),
             )
         }
         loadMissingAppIcons(filtered)
@@ -570,9 +659,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openWebApp(url: String) {
+    private fun openWebApp(url: String, forceBrowser: Boolean = false, title: String? = null) {
+        if (forceBrowser || !settings.openWebAppsInWebView) {
+            openWebAppInBrowser(url)
+            return
+        }
+        val app = knownWebApps().firstOrNull { it.url == url }
+        val name = title?.ifBlank { null } ?: app?.name?.ifBlank { null } ?: url
+        val documentUrl = HiddenWebApps.normalizeUrl(url) ?: url
+        val intent = Intent(this, WebAppActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse(documentUrl)
+            putExtra(WebAppActivity.EXTRA_URL, url)
+            putExtra(WebAppActivity.EXTRA_NAME, name)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            openWebAppInBrowser(url)
+        }
+    }
+
+    private fun openHubBackup() {
+        if (!settings.openWebAppsInWebView) return
+        val backupUrl = WebAppBackup.backupUrl(settings.hubUrl) ?: return
+        openWebApp(backupUrl, title = getString(R.string.settings_backup_web_app_data))
+    }
+
+    private fun openWebAppInBrowser(url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
+            putExtra(Browser.EXTRA_APPLICATION_ID, packageName)
         }
         try {
             startActivity(intent)
@@ -588,6 +706,7 @@ class MainActivity : AppCompatActivity() {
         if (index > 0) labels += getString(R.string.move_up)
         if (index >= 0 && index < pins.snapshot().lastIndex) labels += getString(R.string.move_down)
         labels += getString(R.string.remove_from_home)
+        if (pin.kind == PinKind.WEB) labels += getString(R.string.open_in_browser)
         if (pin.kind == PinKind.ANDROID) labels += getString(R.string.app_info)
         AlertDialog.Builder(this)
             .setTitle(row.title)
@@ -608,6 +727,7 @@ class MainActivity : AppCompatActivity() {
                         persistPins()
                         renderHome()
                     }
+                    getString(R.string.open_in_browser) -> openWebApp(pin.key, forceBrowser = true)
                     getString(R.string.app_info) -> openAppInfo(pin.key)
                 }
             }
@@ -619,6 +739,7 @@ class MainActivity : AppCompatActivity() {
         val pinned = pins.isPinned(PinKind.WEB, app.url)
         val labels = mutableListOf(
             getString(if (pinned) R.string.unpin_from_home else R.string.pin_to_home),
+            getString(R.string.open_in_browser),
             getString(R.string.hide),
         )
         if (app.custom) labels += getString(R.string.delete)
@@ -631,6 +752,7 @@ class MainActivity : AppCompatActivity() {
                         persistPins()
                         renderHome()
                     }
+                    getString(R.string.open_in_browser) -> openWebApp(app.url, forceBrowser = true)
                     getString(R.string.hide) -> hideWebApp(app)
                     getString(R.string.delete) -> deleteCustomWebApp(app)
                 }

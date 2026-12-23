@@ -7,4 +7,5 @@ data class AppRow(
     val title: String,
     val subtitle: String? = null,
     val icon: Bitmap? = null,
+    val badgeCount: Int = 0,
 )

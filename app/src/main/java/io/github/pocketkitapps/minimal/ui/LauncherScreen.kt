@@ -3,6 +3,7 @@ package io.github.pocketkitapps.minimal.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -60,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pocketkitapps.minimal.R
+import io.github.pocketkitapps.minimal.data.NotificationBadgeLogic
+import io.github.pocketkitapps.minimal.data.NotificationBadgeMode
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val OledBlack = Color(0xFF000000)
@@ -73,9 +78,14 @@ fun LauncherScreen(
     onOpenSettings: () -> Unit,
     onCloseSettings: () -> Unit,
     onShowWebAppsChanged: (Boolean) -> Unit,
+    onOpenWebAppsInWebViewChanged: (Boolean) -> Unit,
+    onBackupWebAppData: () -> Unit,
     onHideStatusBarChanged: (Boolean) -> Unit,
     onShowHeaderChanged: (Boolean) -> Unit,
     onShowHeaderBatteryChanged: (Boolean) -> Unit,
+    onNotificationBadgeModeChanged: (NotificationBadgeMode) -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenOwnAppInfo: () -> Unit,
     onHubUrlChanged: (String) -> Unit,
     onUseHubPreset: () -> Unit,
     onSaveHubUrl: () -> Unit,
@@ -121,9 +131,14 @@ fun LauncherScreen(
                     SettingsPage(
                         state = state,
                         onShowWebAppsChanged = onShowWebAppsChanged,
+                        onOpenWebAppsInWebViewChanged = onOpenWebAppsInWebViewChanged,
+                        onBackupWebAppData = onBackupWebAppData,
                         onHideStatusBarChanged = onHideStatusBarChanged,
                         onShowHeaderChanged = onShowHeaderChanged,
                         onShowHeaderBatteryChanged = onShowHeaderBatteryChanged,
+                        onNotificationBadgeModeChanged = onNotificationBadgeModeChanged,
+                        onOpenNotificationAccess = onOpenNotificationAccess,
+                        onOpenOwnAppInfo = onOpenOwnAppInfo,
                         onHubUrlChanged = onHubUrlChanged,
                         onUseHubPreset = onUseHubPreset,
                         onSaveHubUrl = onSaveHubUrl,
@@ -373,7 +388,12 @@ private fun HomePage(
                 )
             }
         } else {
-            AppList(rows = state.homeRows, onRowClick = onRowClick, onRowLongClick = onRowLongClick)
+            AppList(
+            rows = state.homeRows,
+            badgeMode = state.notificationBadgeMode,
+            onRowClick = onRowClick,
+            onRowLongClick = onRowLongClick,
+        )
         }
     }
 }
@@ -430,7 +450,12 @@ private fun WebAppsPage(
                     )
                 }
             } else {
-                AppList(rows = state.webRows, onRowClick = onRowClick, onRowLongClick = onRowLongClick)
+                AppList(
+                    rows = state.webRows,
+                    badgeMode = NotificationBadgeMode.OFF,
+                    onRowClick = onRowClick,
+                    onRowLongClick = onRowLongClick,
+                )
             }
         }
         Text(
@@ -476,7 +501,12 @@ private fun AppsPage(
             thickness = 1.dp,
             modifier = Modifier.padding(horizontal = 24.dp),
         )
-        AppList(rows = state.appRows, onRowClick = onRowClick, onRowLongClick = onRowLongClick)
+        AppList(
+            rows = state.appRows,
+            badgeMode = state.notificationBadgeMode,
+            onRowClick = onRowClick,
+            onRowLongClick = onRowLongClick,
+        )
     }
 }
 
@@ -484,6 +514,7 @@ private fun AppsPage(
 @Composable
 private fun AppList(
     rows: List<AppRow>,
+    badgeMode: NotificationBadgeMode,
     onRowClick: (AppRow) -> Unit,
     onRowLongClick: (AppRow) -> Unit,
 ) {
@@ -513,6 +544,14 @@ private fun AppList(
                     Spacer(modifier = Modifier.size(28.dp))
                 }
                 Spacer(modifier = Modifier.width(14.dp))
+                if (badgeMode == NotificationBadgeMode.DOT && row.badgeCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(6.dp)
+                            .background(TextPrimary, CircleShape),
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = row.title,
@@ -531,6 +570,23 @@ private fun AppList(
                         )
                     }
                 }
+                if (badgeMode == NotificationBadgeMode.COUNT && row.badgeCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 10.dp)
+                            .background(OledBlack, RoundedCornerShape(6.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.60f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = NotificationBadgeLogic.displayCount(row.badgeCount),
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
             }
         }
     }
@@ -540,9 +596,14 @@ private fun AppList(
 private fun SettingsPage(
     state: LauncherUiState,
     onShowWebAppsChanged: (Boolean) -> Unit,
+    onOpenWebAppsInWebViewChanged: (Boolean) -> Unit,
+    onBackupWebAppData: () -> Unit,
     onHideStatusBarChanged: (Boolean) -> Unit,
     onShowHeaderChanged: (Boolean) -> Unit,
     onShowHeaderBatteryChanged: (Boolean) -> Unit,
+    onNotificationBadgeModeChanged: (NotificationBadgeMode) -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenOwnAppInfo: () -> Unit,
     onHubUrlChanged: (String) -> Unit,
     onUseHubPreset: () -> Unit,
     onSaveHubUrl: () -> Unit,
@@ -578,6 +639,30 @@ private fun SettingsPage(
             )
         }
         SettingsToggleRow(
+            label = stringResource(R.string.settings_open_web_apps_fullscreen),
+            checked = state.openWebAppsInWebView,
+            enabled = state.showWebApps,
+            onCheckedChange = onOpenWebAppsInWebViewChanged,
+        )
+        Text(
+            text = stringResource(R.string.settings_web_apps_storage_note),
+            color = TextSecondary,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (state.openWebAppsInWebView && state.configuredHubUrl.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.settings_backup_web_app_data),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .border(1.dp, TextSecondary, RoundedCornerShape(4.dp))
+                    .clickable(onClick = onBackupWebAppData)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+        SettingsToggleRow(
             label = stringResource(R.string.settings_hide_status_bar),
             checked = state.hideStatusBar,
             onCheckedChange = onHideStatusBarChanged,
@@ -593,6 +678,77 @@ private fun SettingsPage(
             enabled = state.showHeader,
             onCheckedChange = onShowHeaderBatteryChanged,
         )
+        Text(
+            text = stringResource(R.string.settings_notification_badges),
+            color = TextPrimary,
+            fontSize = 16.sp,
+            modifier = Modifier.padding(top = 28.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BadgeModeChip(
+                label = stringResource(R.string.settings_badge_off),
+                selected = state.notificationBadgeMode == NotificationBadgeMode.OFF,
+                onClick = { onNotificationBadgeModeChanged(NotificationBadgeMode.OFF) },
+                modifier = Modifier.weight(1f),
+            )
+            BadgeModeChip(
+                label = stringResource(R.string.settings_badge_dot),
+                selected = state.notificationBadgeMode == NotificationBadgeMode.DOT,
+                onClick = { onNotificationBadgeModeChanged(NotificationBadgeMode.DOT) },
+                modifier = Modifier.weight(1f),
+            )
+            BadgeModeChip(
+                label = stringResource(R.string.settings_badge_count),
+                selected = state.notificationBadgeMode == NotificationBadgeMode.COUNT,
+                onClick = { onNotificationBadgeModeChanged(NotificationBadgeMode.COUNT) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (state.notificationBadgeMode != NotificationBadgeMode.OFF) {
+            Text(
+                text = stringResource(
+                    if (state.notificationAccessGranted) {
+                        R.string.settings_notification_access_active
+                    } else {
+                        R.string.settings_notification_access_needed
+                    },
+                ),
+                color = if (state.notificationAccessGranted) TextPrimary else TextSecondary,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 14.dp),
+            )
+            Text(
+                text = stringResource(R.string.settings_open_notification_access),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clickable(onClick = onOpenNotificationAccess)
+                    .padding(vertical = 8.dp),
+            )
+            if (!state.notificationAccessGranted) {
+                Text(
+                    text = stringResource(R.string.settings_restricted_settings_tip),
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_open_app_info),
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .clickable(onClick = onOpenOwnAppInfo)
+                        .padding(vertical = 8.dp),
+                )
+            }
+        }
         Text(
             text = stringResource(R.string.settings_hub_url),
             color = TextPrimary,
@@ -699,6 +855,26 @@ private fun SettingsPage(
                 .padding(vertical = 8.dp),
         )
     }
+}
+
+@Composable
+private fun BadgeModeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = label,
+        color = if (selected) OledBlack else TextPrimary,
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .background(if (selected) TextPrimary else OledBlack, RoundedCornerShape(4.dp))
+            .border(1.dp, if (selected) TextPrimary else TextSecondary, RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    )
 }
 
 @Composable

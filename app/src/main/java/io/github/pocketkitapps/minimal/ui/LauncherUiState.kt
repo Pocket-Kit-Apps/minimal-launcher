@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.pocketkitapps.minimal.data.HiddenWebAppItem
+import io.github.pocketkitapps.minimal.data.NotificationBadgeMode
 
 class LauncherUiState {
     var time by mutableStateOf("")
@@ -17,7 +18,11 @@ class LauncherUiState {
     var hideStatusBar by mutableStateOf(false)
     var showHeader by mutableStateOf(true)
     var showHeaderBattery by mutableStateOf(true)
+    var notificationBadgeMode by mutableStateOf(NotificationBadgeMode.OFF)
+    var notificationAccessGranted by mutableStateOf(false)
+    var openWebAppsInWebView by mutableStateOf(true)
     var hubUrl by mutableStateOf("")
+    var configuredHubUrl by mutableStateOf("")
     var settingsOpen by mutableStateOf(false)
     var refreshing by mutableStateOf(false)
     var currentTab by mutableStateOf(LauncherTab.HOME)

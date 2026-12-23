@@ -15,6 +15,8 @@ class SettingsCodecTest {
         assertFalse(settings.hideStatusBar)
         assertTrue(settings.showHeader)
         assertTrue(settings.showHeaderBattery)
+        assertEquals(NotificationBadgeMode.OFF, settings.notificationBadgeMode)
+        assertTrue(settings.openWebAppsInWebView)
     }
 
     @Test
@@ -63,6 +65,8 @@ class SettingsCodecTest {
         assertFalse(restored.hideStatusBar)
         assertTrue(restored.showHeader)
         assertTrue(restored.showHeaderBattery)
+        assertEquals(NotificationBadgeMode.OFF, restored.notificationBadgeMode)
+        assertTrue(restored.openWebAppsInWebView)
     }
 
     @Test
@@ -92,5 +96,36 @@ class SettingsCodecTest {
         assertTrue(restored.showHeader)
         assertFalse(restored.showHeaderBattery)
         assertTrue(restored.hideStatusBar)
+    }
+
+    @Test
+    fun notificationBadgeModeRoundTripThroughPersistence() {
+        val dotted = SettingsCodec.withNotificationBadgeMode(LauncherSettings(), NotificationBadgeMode.DOT)
+        val counted = SettingsCodec.withNotificationBadgeMode(dotted, NotificationBadgeMode.COUNT)
+        val restored = SettingsCodec.decode(SettingsCodec.encode(counted))
+        assertEquals(NotificationBadgeMode.COUNT, restored.notificationBadgeMode)
+
+        val off = SettingsCodec.decode(
+            SettingsCodec.encode(SettingsCodec.withNotificationBadgeMode(restored, NotificationBadgeMode.OFF)),
+        )
+        assertEquals(NotificationBadgeMode.OFF, off.notificationBadgeMode)
+    }
+
+    @Test
+    fun unknownNotificationBadgeModeFallsBackToOff() {
+        val restored = SettingsCodec.decode("notificationBadgeMode=sparkle\n")
+        assertEquals(NotificationBadgeMode.OFF, restored.notificationBadgeMode)
+    }
+
+    @Test
+    fun openWebAppsInWebViewRoundTripThroughPersistence() {
+        val browserMode = SettingsCodec.withOpenWebAppsInWebView(LauncherSettings(), false)
+        val restored = SettingsCodec.decode(SettingsCodec.encode(browserMode))
+        assertFalse(restored.openWebAppsInWebView)
+
+        val fullscreen = SettingsCodec.decode(
+            SettingsCodec.encode(SettingsCodec.withOpenWebAppsInWebView(restored, true)),
+        )
+        assertTrue(fullscreen.openWebAppsInWebView)
     }
 }

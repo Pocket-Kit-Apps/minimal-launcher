@@ -13,8 +13,9 @@ Package ID: `io.github.pocketkitapps.minimal`
 - Long-press a web app to hide it; restore hidden apps from Settings
 - Swipe left or right between the visible tabs, or tap the bottom tab bar
 - Web app icons are fetched from each app's own site, cached locally, and shown in monochrome
-- Opens web apps in the default browser so existing site data stays put
-- Settings: show or hide the Web Apps tab, hide the system status bar, toggle the Home clock header and battery, set an optional hub URL, and unhide hidden web apps
+- Opens web apps full-screen in their own Recents window by default, with an Open in browser fallback
+- Optional on-device notification badges on Home and Apps after Notification Access is granted
+- Settings: show or hide the Web Apps tab, open web apps full-screen, back up hub web app data, hide the system status bar, toggle the Home clock header and battery, choose notification badges, set an optional hub URL, and unhide hidden web apps
 
 ## GrapheneOS setup
 
@@ -44,7 +45,8 @@ The imported list is cached so the tab opens instantly and still works offline.
 
 ## Permissions
 
-- `INTERNET` — refresh an optional hub URL and fetch web app icons from each app's own origin
+- `INTERNET` — refresh an optional hub URL, fetch web app icons, and open web apps full-screen
+- Optional Notification Access — only if you turn on Dot or Count badges; everything stays on-device
 - `<queries>` for launchable apps and https links
 
 ## Build from source
