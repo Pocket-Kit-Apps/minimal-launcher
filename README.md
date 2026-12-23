@@ -9,12 +9,12 @@ Package ID: `io.github.pocketkitapps.minimal`
 - Registers as a Home app (`HOME` + `DEFAULT`)
 - **Home**: live clock, date, battery, pinned Android and web apps
 - **Apps**: alphabetical tray, search, pin / App Info / Uninstall
-- **Web Apps** (optional): add any web app by name and URL, or import a hub page
+- **Web Apps** (optional): alphabetical list of hub-synced and manually added apps; add any web app by name and URL, or import a hub page
 - Long-press a web app to hide it; restore hidden apps from Settings
 - Swipe left or right between the visible tabs, or tap the bottom tab bar
 - Web app icons are fetched from each app's own site, cached locally, and shown in monochrome
 - Opens web apps in the default browser so existing site data stays put
-- Settings: show or hide the Web Apps tab, set an optional hub URL, and unhide hidden web apps
+- Settings: show or hide the Web Apps tab, hide the system status bar, toggle the Home clock header and battery, set an optional hub URL, and unhide hidden web apps
 
 ## GrapheneOS setup
 
@@ -30,7 +30,7 @@ The Web Apps tab starts in manual mode: the hub URL is empty, and you can add an
 
 To import a list:
 
-1. Open the subtle settings icon on Home.
+1. Open the gear icon on the right end of the bottom bar.
 2. Leave **Show Web Apps tab** on, or turn it off to keep only **Home** and **Apps**.
 3. Paste any hub URL, or tap **Use Pocket Kit Apps hub** to fill `https://pocket-kit-apps.github.io/`. The preset is optional and never applied automatically.
 4. Save, then refresh the Web Apps tab.

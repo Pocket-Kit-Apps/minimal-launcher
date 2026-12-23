@@ -12,6 +12,9 @@ class SettingsCodecTest {
         val settings = SettingsCodec.decode(null)
         assertTrue(settings.showWebAppsTab)
         assertEquals("", settings.hubUrl)
+        assertFalse(settings.hideStatusBar)
+        assertTrue(settings.showHeader)
+        assertTrue(settings.showHeaderBattery)
     }
 
     @Test
@@ -45,5 +48,49 @@ class SettingsCodecTest {
         val restored = SettingsCodec.decode(SettingsCodec.encode(cleared))
         assertEquals("", restored.hubUrl)
         assertTrue(restored.showWebAppsTab)
+    }
+
+    @Test
+    fun olderSavedSettingsKeepHeaderDefaultsAndVisibleStatusBar() {
+        val restored = SettingsCodec.decode(
+            """
+            showWebAppsTab=false
+            hubUrl=https://example.com/hub/
+            """.trimIndent(),
+        )
+        assertFalse(restored.showWebAppsTab)
+        assertEquals("https://example.com/hub/", restored.hubUrl)
+        assertFalse(restored.hideStatusBar)
+        assertTrue(restored.showHeader)
+        assertTrue(restored.showHeaderBattery)
+    }
+
+    @Test
+    fun headerAndStatusBarTogglesRoundTripThroughPersistence() {
+        var settings = LauncherSettings()
+        settings = SettingsCodec.withHideStatusBar(settings, true)
+        settings = SettingsCodec.withShowHeader(settings, false)
+        settings = SettingsCodec.withShowHeaderBattery(settings, false)
+
+        val restored = SettingsCodec.decode(SettingsCodec.encode(settings))
+        assertTrue(restored.hideStatusBar)
+        assertFalse(restored.showHeader)
+        assertFalse(restored.showHeaderBattery)
+        assertTrue(restored.showWebAppsTab)
+        assertEquals("", restored.hubUrl)
+    }
+
+    @Test
+    fun turningHeaderBackOnKeepsBatteryPreference() {
+        val hiddenHeader = SettingsCodec.decode(
+            SettingsCodec.encode(
+                LauncherSettings(showHeader = false, showHeaderBattery = false, hideStatusBar = true),
+            ),
+        )
+        val shown = SettingsCodec.withShowHeader(hiddenHeader, true)
+        val restored = SettingsCodec.decode(SettingsCodec.encode(shown))
+        assertTrue(restored.showHeader)
+        assertFalse(restored.showHeaderBattery)
+        assertTrue(restored.hideStatusBar)
     }
 }

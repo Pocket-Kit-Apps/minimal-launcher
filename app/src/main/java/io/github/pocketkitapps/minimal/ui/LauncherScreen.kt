@@ -44,12 +44,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +70,9 @@ fun LauncherScreen(
     onOpenSettings: () -> Unit,
     onCloseSettings: () -> Unit,
     onShowWebAppsChanged: (Boolean) -> Unit,
+    onHideStatusBarChanged: (Boolean) -> Unit,
+    onShowHeaderChanged: (Boolean) -> Unit,
+    onShowHeaderBatteryChanged: (Boolean) -> Unit,
     onHubUrlChanged: (String) -> Unit,
     onUseHubPreset: () -> Unit,
     onSaveHubUrl: () -> Unit,
@@ -100,7 +105,6 @@ fun LauncherScreen(
                 TabPager(
                     state = state,
                     onTabSelected = onTabSelected,
-                    onOpenSettings = onOpenSettings,
                     onSearchChanged = onSearchChanged,
                     onRefreshWeb = onRefreshWeb,
                     onAddWebApp = onAddWebApp,
@@ -111,6 +115,9 @@ fun LauncherScreen(
                     SettingsPage(
                         state = state,
                         onShowWebAppsChanged = onShowWebAppsChanged,
+                        onHideStatusBarChanged = onHideStatusBarChanged,
+                        onShowHeaderChanged = onShowHeaderChanged,
+                        onShowHeaderBatteryChanged = onShowHeaderBatteryChanged,
                         onHubUrlChanged = onHubUrlChanged,
                         onUseHubPreset = onUseHubPreset,
                         onSaveHubUrl = onSaveHubUrl,
@@ -124,6 +131,7 @@ fun LauncherScreen(
             TabBar(
                 state = state,
                 onTabSelected = onTabSelected,
+                onOpenSettings = onOpenSettings,
             )
         }
     }
@@ -134,7 +142,6 @@ fun LauncherScreen(
 private fun TabPager(
     state: LauncherUiState,
     onTabSelected: (LauncherTab) -> Unit,
-    onOpenSettings: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onRefreshWeb: () -> Unit,
     onAddWebApp: () -> Unit,
@@ -191,7 +198,6 @@ private fun TabPager(
         when (TabPagerLogic.tabAt(page, showWebApps)) {
             LauncherTab.HOME -> HomePage(
                 state = state,
-                onOpenSettings = onOpenSettings,
                 onRowClick = { onRowClick(LauncherTab.HOME, it) },
                 onRowLongClick = { onRowLongClick(LauncherTab.HOME, it) },
             )
@@ -216,6 +222,7 @@ private fun TabPager(
 private fun TabBar(
     state: LauncherUiState,
     onTabSelected: (LauncherTab) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val tabs = TabPagerLogic.visibleTabs(state.showWebApps)
     Row(
@@ -244,41 +251,59 @@ private fun TabBar(
                     .padding(vertical = 16.dp),
             )
         }
+        Image(
+            painter = painterResource(R.drawable.ic_settings),
+            contentDescription = stringResource(R.string.settings),
+            colorFilter = ColorFilter.tint(if (state.settingsOpen) TextPrimary else TextSecondary),
+            modifier = Modifier
+                .size(48.dp)
+                .clickable(onClick = onOpenSettings)
+                .padding(12.dp),
+        )
     }
 }
 
 @Composable
 private fun HomePage(
     state: LauncherUiState,
-    onOpenSettings: () -> Unit,
     onRowClick: (AppRow) -> Unit,
     onRowLongClick: (AppRow) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 24.dp, top = 20.dp, end = 12.dp, bottom = 12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = state.time, color = TextPrimary, fontSize = 56.sp, fontWeight = FontWeight.Light)
-                Text(text = state.date, color = TextSecondary, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
-                Text(text = state.battery, color = TextSecondary, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-            Image(
-                painter = painterResource(R.drawable.ic_settings),
-                contentDescription = stringResource(R.string.settings),
+        if (state.showHeader) {
+            Column(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clickable(onClick = onOpenSettings)
-                    .padding(10.dp),
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 14.dp),
+            ) {
+                Text(
+                    text = state.time,
+                    color = TextPrimary,
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.04.em,
+                )
+                Text(
+                    text = state.date,
+                    color = Color(0xFFB3B3B3),
+                    fontSize = 16.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (state.showHeaderBattery) {
+                    Text(
+                        text = state.battery,
+                        color = Color(0xFFB3B3B3),
+                        fontSize = 16.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            HorizontalDivider(
+                color = TextSecondary.copy(alpha = 0.35f),
+                thickness = 1.dp,
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
         }
-        HorizontalDivider(
-            color = TextSecondary.copy(alpha = 0.35f),
-            thickness = 1.dp,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
         if (state.homeRows.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -457,6 +482,9 @@ private fun AppList(
 private fun SettingsPage(
     state: LauncherUiState,
     onShowWebAppsChanged: (Boolean) -> Unit,
+    onHideStatusBarChanged: (Boolean) -> Unit,
+    onShowHeaderChanged: (Boolean) -> Unit,
+    onShowHeaderBatteryChanged: (Boolean) -> Unit,
     onHubUrlChanged: (String) -> Unit,
     onUseHubPreset: () -> Unit,
     onSaveHubUrl: () -> Unit,
@@ -488,14 +516,25 @@ private fun SettingsPage(
             Switch(
                 checked = state.showWebApps,
                 onCheckedChange = onShowWebAppsChanged,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = OledBlack,
-                    checkedTrackColor = TextPrimary,
-                    uncheckedThumbColor = TextSecondary,
-                    uncheckedTrackColor = Color(0xFF222222),
-                ),
+                colors = settingsSwitchColors(),
             )
         }
+        SettingsToggleRow(
+            label = stringResource(R.string.settings_hide_status_bar),
+            checked = state.hideStatusBar,
+            onCheckedChange = onHideStatusBarChanged,
+        )
+        SettingsToggleRow(
+            label = stringResource(R.string.settings_show_header),
+            checked = state.showHeader,
+            onCheckedChange = onShowHeaderChanged,
+        )
+        SettingsToggleRow(
+            label = stringResource(R.string.settings_show_header_battery),
+            checked = state.showHeaderBattery,
+            enabled = state.showHeader,
+            onCheckedChange = onShowHeaderBatteryChanged,
+        )
         Text(
             text = stringResource(R.string.settings_hub_url),
             color = TextPrimary,
@@ -603,3 +642,44 @@ private fun SettingsPage(
         )
     }
 }
+
+@Composable
+private fun SettingsToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            color = if (enabled) TextPrimary else TextSecondary,
+            fontSize = 16.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = settingsSwitchColors(),
+        )
+    }
+}
+
+@Composable
+private fun settingsSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = OledBlack,
+    checkedTrackColor = TextPrimary,
+    uncheckedThumbColor = TextSecondary,
+    uncheckedTrackColor = Color(0xFF222222),
+    disabledCheckedThumbColor = Color(0xFF444444),
+    disabledCheckedTrackColor = Color(0xFF222222),
+    disabledUncheckedThumbColor = Color(0xFF444444),
+    disabledUncheckedTrackColor = Color(0xFF1A1A1A),
+)

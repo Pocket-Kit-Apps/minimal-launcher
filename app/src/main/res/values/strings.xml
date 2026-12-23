@@ -37,6 +37,9 @@
     <string name="apps_header">Apps</string>
     <string name="settings">Settings</string>
     <string name="settings_show_web_apps">Show Web Apps tab</string>
+    <string name="settings_hide_status_bar">Hide system status bar</string>
+    <string name="settings_show_header">Show clock &amp; date header</string>
+    <string name="settings_show_header_battery">Show battery in header</string>
     <string name="settings_hub_url">Web Apps Hub URL</string>
     <string name="settings_hub_hint">Optional. Leave empty to add apps manually.</string>
     <string name="settings_hub_preset">Use Pocket Kit Apps hub</string>

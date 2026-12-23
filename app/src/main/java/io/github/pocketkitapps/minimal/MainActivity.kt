@@ -23,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.pocketkitapps.minimal.apps.InstalledAppsRepository
 import io.github.pocketkitapps.minimal.data.AppsPageParser
@@ -35,6 +36,7 @@ import io.github.pocketkitapps.minimal.data.PinKind
 import io.github.pocketkitapps.minimal.data.PinLogic
 import io.github.pocketkitapps.minimal.data.SettingsCodec
 import io.github.pocketkitapps.minimal.data.WebApp
+import io.github.pocketkitapps.minimal.data.WebAppSort
 import io.github.pocketkitapps.minimal.data.WebAppsFetcher
 import io.github.pocketkitapps.minimal.data.WebIconCache
 import io.github.pocketkitapps.minimal.data.WebIconFetcher
@@ -131,7 +133,9 @@ class MainActivity : AppCompatActivity() {
         ui.showWebApps = settings.showWebAppsTab
         ui.hubUrl = settings.hubUrl
         ui.currentTab = LauncherTab.HOME
+        applyDisplaySettings()
         applyWebAppsVisibility()
+        applyStatusBarVisibility()
         refreshHiddenWebAppsUi()
 
         setContent {
@@ -141,6 +145,9 @@ class MainActivity : AppCompatActivity() {
                 onOpenSettings = { openSettings() },
                 onCloseSettings = { closeSettings() },
                 onShowWebAppsChanged = { setShowWebApps(it) },
+                onHideStatusBarChanged = { setHideStatusBar(it) },
+                onShowHeaderChanged = { setShowHeader(it) },
+                onShowHeaderBatteryChanged = { setShowHeaderBattery(it) },
                 onHubUrlChanged = { ui.hubUrl = it },
                 onUseHubPreset = {
                     ui.hubUrl = AppsPageParser.POCKET_KIT_HUB
@@ -185,6 +192,12 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(clockTick)
         mainHandler.post(clockTick)
         refreshInstalledApps()
+        applyStatusBarVisibility()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyStatusBarVisibility()
     }
 
     override fun onStop() {
@@ -233,6 +246,7 @@ class MainActivity : AppCompatActivity() {
         ui.settingsOpen = true
         ui.showWebApps = settings.showWebAppsTab
         ui.hubUrl = settings.hubUrl
+        applyDisplaySettings()
         refreshHiddenWebAppsUi()
         hideKeyboard()
     }
@@ -251,6 +265,43 @@ class MainActivity : AppCompatActivity() {
         val (tab, _) = TabPagerLogic.remapAfterToggle(ui.currentTab, checked)
         ui.currentTab = tab
         renderHome()
+    }
+
+    private fun setHideStatusBar(hide: Boolean) {
+        settings = SettingsCodec.withHideStatusBar(settings, hide)
+        store.saveSettings(settings)
+        applyDisplaySettings()
+        applyStatusBarVisibility()
+    }
+
+    private fun setShowHeader(show: Boolean) {
+        settings = SettingsCodec.withShowHeader(settings, show)
+        store.saveSettings(settings)
+        applyDisplaySettings()
+    }
+
+    private fun setShowHeaderBattery(show: Boolean) {
+        settings = SettingsCodec.withShowHeaderBattery(settings, show)
+        store.saveSettings(settings)
+        applyDisplaySettings()
+    }
+
+    private fun applyDisplaySettings() {
+        ui.hideStatusBar = settings.hideStatusBar
+        ui.showHeader = settings.showHeader
+        ui.showHeaderBattery = settings.showHeaderBattery
+    }
+
+    private fun applyStatusBarVisibility() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (settings.hideStatusBar) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        }
     }
 
     private fun applyWebAppsVisibility() {
@@ -337,7 +388,8 @@ class MainActivity : AppCompatActivity() {
         return hubApps + customApps.filter { it.url !in hubUrls }
     }
 
-    private fun visibleWebApps(): List<WebApp> = HiddenWebApps.visibleApps(knownWebApps(), hiddenWebUrls)
+    private fun visibleWebApps(): List<WebApp> =
+        WebAppSort.alphabetical(HiddenWebApps.visibleApps(knownWebApps(), hiddenWebUrls))
 
     private fun persistHiddenWebApps() {
         store.saveHiddenWebAppUrls(hiddenWebUrls)
