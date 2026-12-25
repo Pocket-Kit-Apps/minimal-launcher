@@ -8,6 +8,9 @@ data class LauncherSettings(
     val showHeaderBattery: Boolean = true,
     val notificationBadgeMode: NotificationBadgeMode = NotificationBadgeMode.OFF,
     val openWebAppsInWebView: Boolean = true,
+    val homeTiles: List<HomeTileId> = HomeTileId.defaultOrder,
+    val allowLandscape: Boolean = true,
+    val keepScreenOnWhileChargingLandscape: Boolean = false,
 )
 
 /**
@@ -21,6 +24,9 @@ object SettingsCodec {
     const val KEY_SHOW_HEADER_BATTERY = "showHeaderBattery"
     const val KEY_NOTIFICATION_BADGE_MODE = "notificationBadgeMode"
     const val KEY_OPEN_WEB_APPS_IN_WEBVIEW = "openWebAppsInWebView"
+    const val KEY_HOME_TILES = "homeTiles"
+    const val KEY_ALLOW_LANDSCAPE = "allowLandscape"
+    const val KEY_KEEP_SCREEN_ON_CHARGING_LANDSCAPE = "keepScreenOnWhileChargingLandscape"
 
     fun encode(settings: LauncherSettings): String {
         return buildString {
@@ -31,6 +37,9 @@ object SettingsCodec {
             append(KEY_SHOW_HEADER_BATTERY).append('=').append(settings.showHeaderBattery).append('\n')
             append(KEY_NOTIFICATION_BADGE_MODE).append('=').append(settings.notificationBadgeMode.name).append('\n')
             append(KEY_OPEN_WEB_APPS_IN_WEBVIEW).append('=').append(settings.openWebAppsInWebView).append('\n')
+            append(KEY_HOME_TILES).append('=').append(HomeTileLogic.encode(settings.homeTiles)).append('\n')
+            append(KEY_ALLOW_LANDSCAPE).append('=').append(settings.allowLandscape).append('\n')
+            append(KEY_KEEP_SCREEN_ON_CHARGING_LANDSCAPE).append('=').append(settings.keepScreenOnWhileChargingLandscape).append('\n')
         }
     }
 
@@ -43,6 +52,9 @@ object SettingsCodec {
         var showHeaderBattery = true
         var notificationBadgeMode = NotificationBadgeMode.OFF
         var openWebAppsInWebView = true
+        var homeTiles = HomeTileId.defaultOrder
+        var allowLandscape = true
+        var keepScreenOnWhileChargingLandscape = false
         for (line in raw.lineSequence()) {
             val trimmed = line.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
@@ -57,6 +69,10 @@ object SettingsCodec {
                 KEY_SHOW_HEADER_BATTERY -> showHeaderBattery = value.equals("true", ignoreCase = true)
                 KEY_NOTIFICATION_BADGE_MODE -> notificationBadgeMode = NotificationBadgeMode.fromStorage(value)
                 KEY_OPEN_WEB_APPS_IN_WEBVIEW -> openWebAppsInWebView = value.equals("true", ignoreCase = true)
+                KEY_HOME_TILES -> homeTiles = HomeTileLogic.decode(value)
+                KEY_ALLOW_LANDSCAPE -> allowLandscape = value.equals("true", ignoreCase = true)
+                KEY_KEEP_SCREEN_ON_CHARGING_LANDSCAPE ->
+                    keepScreenOnWhileChargingLandscape = value.equals("true", ignoreCase = true)
             }
         }
         return LauncherSettings(
@@ -67,6 +83,9 @@ object SettingsCodec {
             showHeaderBattery = showHeaderBattery,
             notificationBadgeMode = notificationBadgeMode,
             openWebAppsInWebView = openWebAppsInWebView,
+            homeTiles = homeTiles,
+            allowLandscape = allowLandscape,
+            keepScreenOnWhileChargingLandscape = keepScreenOnWhileChargingLandscape,
         )
     }
 
@@ -92,4 +111,13 @@ object SettingsCodec {
 
     fun withOpenWebAppsInWebView(settings: LauncherSettings, openInWebView: Boolean): LauncherSettings =
         settings.copy(openWebAppsInWebView = openInWebView)
+
+    fun withHomeTiles(settings: LauncherSettings, homeTiles: List<HomeTileId>): LauncherSettings =
+        settings.copy(homeTiles = HomeTileLogic.normalize(homeTiles))
+
+    fun withAllowLandscape(settings: LauncherSettings, allow: Boolean): LauncherSettings =
+        settings.copy(allowLandscape = allow)
+
+    fun withKeepScreenOnWhileChargingLandscape(settings: LauncherSettings, keep: Boolean): LauncherSettings =
+        settings.copy(keepScreenOnWhileChargingLandscape = keep)
 }

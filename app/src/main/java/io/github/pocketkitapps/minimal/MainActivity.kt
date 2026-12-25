@@ -1,19 +1,24 @@
 package io.github.pocketkitapps.minimal
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.view.WindowManager
 import android.provider.Browser
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -28,11 +33,17 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.pocketkitapps.minimal.apps.InstalledAppsRepository
 import io.github.pocketkitapps.minimal.data.AppsPageParser
+import io.github.pocketkitapps.minimal.data.CountdownTimer
 import io.github.pocketkitapps.minimal.data.HiddenWebApps
+import io.github.pocketkitapps.minimal.data.HomeTileId
+import io.github.pocketkitapps.minimal.data.HomeTileLogic
 import io.github.pocketkitapps.minimal.data.InstalledApp
+import io.github.pocketkitapps.minimal.data.LandscapeDockLogic
 import io.github.pocketkitapps.minimal.data.LauncherSettings
 import io.github.pocketkitapps.minimal.data.LauncherStore
 import io.github.pocketkitapps.minimal.data.NotificationBadgeMode
+import io.github.pocketkitapps.minimal.data.Scratchpad
+import io.github.pocketkitapps.minimal.data.TodayTasks
 import io.github.pocketkitapps.minimal.data.PinItem
 import io.github.pocketkitapps.minimal.data.PinKind
 import io.github.pocketkitapps.minimal.data.PinLogic
@@ -49,6 +60,8 @@ import io.github.pocketkitapps.minimal.ui.LauncherScreen
 import io.github.pocketkitapps.minimal.ui.LauncherTab
 import io.github.pocketkitapps.minimal.ui.LauncherUiState
 import io.github.pocketkitapps.minimal.notifications.NotificationBadgeStore
+import io.github.pocketkitapps.minimal.notifications.TimerAlerts
+import io.github.pocketkitapps.minimal.ui.HomeTileActions
 import io.github.pocketkitapps.minimal.ui.TabPagerLogic
 import io.github.pocketkitapps.minimal.web.WebAppActivity
 import kotlinx.coroutines.CoroutineScope
@@ -94,6 +107,25 @@ class MainActivity : AppCompatActivity() {
             updateClock()
             val now = System.currentTimeMillis()
             mainHandler.postDelayed(this, 60_000L - (now % 60_000L) + 50L)
+        }
+    }
+
+    private val timerTick = object : Runnable {
+        override fun run() {
+            ui.nowMs = System.currentTimeMillis()
+            checkTimerCompletions()
+            if (ui.pomodoro.timer.running || ui.quickTimer.running) {
+                mainHandler.postDelayed(this, 250L)
+            }
+        }
+    }
+
+    private val burnInTick = object : Runnable {
+        override fun run() {
+            ui.burnInTick += 1
+            if (keepScreenOnActive()) {
+                mainHandler.postDelayed(this, 60_000L)
+            }
         }
     }
 
@@ -143,6 +175,8 @@ class MainActivity : AppCompatActivity() {
         hubApps = if (settings.hubUrl.isBlank()) emptyList() else store.loadCachedHubApps()
         customApps = store.loadCustomWebApps()
         hiddenWebUrls = store.loadHiddenWebAppUrls()
+        loadHomeTileState()
+        TimerAlerts.ensureChannel(this)
 
         ui.showWebApps = settings.showWebAppsTab
         ui.hubUrl = settings.hubUrl
@@ -151,6 +185,7 @@ class MainActivity : AppCompatActivity() {
         applyDisplaySettings()
         applyWebAppsVisibility()
         applyStatusBarVisibility()
+        refreshOrientationState()
         refreshHiddenWebAppsUi()
 
         setContent {
@@ -184,6 +219,11 @@ class MainActivity : AppCompatActivity() {
                 onAddWebApp = { showAddWebAppDialog() },
                 onRowClick = { tab, row -> onRowClick(tab, row) },
                 onRowLongClick = { tab, row -> onRowLongClick(tab, row) },
+                onAllowLandscapeChanged = { setAllowLandscape(it) },
+                onKeepScreenOnWhileChargingLandscapeChanged = { setKeepScreenOnWhileChargingLandscape(it) },
+                onHomeTileEnabledChanged = { tile, enabled -> setHomeTileEnabled(tile, enabled) },
+                onHomeTileMoved = { tile, up -> moveHomeTile(tile, up) },
+                homeTileActions = homeTileActions(),
             )
         }
 
@@ -214,6 +254,10 @@ class MainActivity : AppCompatActivity() {
         refreshInstalledApps()
         applyStatusBarVisibility()
         refreshNotificationAccess()
+        refreshOrientationState()
+        applyKeepScreenOn()
+        startTimerTicker()
+        checkTimerCompletions()
         badgeScope.launch {
             NotificationBadgeStore.counts.collect { counts ->
                 badgeCounts = counts
@@ -234,7 +278,25 @@ class MainActivity : AppCompatActivity() {
         unregisterReceiver(batteryReceiver)
         unregisterReceiver(timeReceiver)
         mainHandler.removeCallbacks(clockTick)
+        mainHandler.removeCallbacks(timerTick)
+        mainHandler.removeCallbacks(burnInTick)
         badgeJob.cancelChildren()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadHomeTileState()
+        refreshOrientationState()
+        applyKeepScreenOn()
+        startTimerTicker()
+        checkTimerCompletions()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshOrientationState()
+        applyKeepScreenOn()
+        applyStatusBarVisibility()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -324,6 +386,37 @@ class MainActivity : AppCompatActivity() {
         ui.showHeaderBattery = settings.showHeaderBattery
         ui.notificationBadgeMode = settings.notificationBadgeMode
         ui.openWebAppsInWebView = settings.openWebAppsInWebView
+        ui.homeTiles = settings.homeTiles
+        ui.allowLandscape = settings.allowLandscape
+        ui.keepScreenOnWhileChargingLandscape = settings.keepScreenOnWhileChargingLandscape
+        applyOrientationLock()
+        applyKeepScreenOn()
+    }
+
+    private fun setAllowLandscape(allow: Boolean) {
+        settings = SettingsCodec.withAllowLandscape(settings, allow)
+        store.saveSettings(settings)
+        applyDisplaySettings()
+        refreshOrientationState()
+    }
+
+    private fun setKeepScreenOnWhileChargingLandscape(keep: Boolean) {
+        settings = SettingsCodec.withKeepScreenOnWhileChargingLandscape(settings, keep)
+        store.saveSettings(settings)
+        applyDisplaySettings()
+    }
+
+    private fun setHomeTileEnabled(tile: HomeTileId, enabled: Boolean) {
+        settings = SettingsCodec.withHomeTiles(settings, HomeTileLogic.setEnabled(settings.homeTiles, tile, enabled))
+        store.saveSettings(settings)
+        applyDisplaySettings()
+    }
+
+    private fun moveHomeTile(tile: HomeTileId, up: Boolean) {
+        val next = if (up) HomeTileLogic.moveUp(settings.homeTiles, tile) else HomeTileLogic.moveDown(settings.homeTiles, tile)
+        settings = SettingsCodec.withHomeTiles(settings, next)
+        store.saveSettings(settings)
+        applyDisplaySettings()
     }
 
     private fun setOpenWebAppsInWebView(openInWebView: Boolean) {
@@ -438,11 +531,13 @@ class MainActivity : AppCompatActivity() {
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val charging = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
+        ui.charging = charging
         ui.battery = if (charging) {
             "$percent%  ·  ${getString(R.string.charging)}"
         } else {
             "$percent%"
         }
+        applyKeepScreenOn()
     }
 
     private fun refreshInstalledApps() {
@@ -919,5 +1014,184 @@ class MainActivity : AppCompatActivity() {
         val token = currentFocus?.windowToken ?: window.decorView.windowToken
         imm.hideSoftInputFromWindow(token, 0)
         currentFocus?.clearFocus()
+    }
+
+    private fun loadHomeTileState() {
+        ui.pomodoro = store.loadPomodoro()
+        val (minutes, timer) = store.loadQuickTimer()
+        ui.quickTimerMinutes = minutes
+        ui.quickTimer = timer
+        ui.todayTasks = store.loadTodayTasks()
+        ui.scratchpad = store.loadScratchpad()
+        ui.nowMs = System.currentTimeMillis()
+    }
+
+    private fun homeTileActions(): HomeTileActions = HomeTileActions(
+        onPomodoroStart = { startPomodoro() },
+        onPomodoroPause = { pausePomodoro() },
+        onPomodoroReset = { resetPomodoro() },
+        onPomodoroWorkMinutes = { minutes ->
+            ui.pomodoro = ui.pomodoro.withWorkMinutes(minutes)
+            store.savePomodoro(ui.pomodoro)
+        },
+        onPomodoroBreakMinutes = { minutes ->
+            ui.pomodoro = ui.pomodoro.withBreakMinutes(minutes)
+            store.savePomodoro(ui.pomodoro)
+        },
+        onQuickTimerStart = { startQuickTimer() },
+        onQuickTimerPause = { pauseQuickTimer() },
+        onQuickTimerReset = { resetQuickTimer() },
+        onQuickTimerMinutes = { minutes -> setQuickTimerMinutes(minutes) },
+        onTodayTaskToggle = { index ->
+            ui.todayTasks = TodayTasks.toggle(ui.todayTasks, index)
+            store.saveTodayTasks(ui.todayTasks)
+        },
+        onTodayTaskAdd = { text ->
+            ui.todayTasks = TodayTasks.add(ui.todayTasks, text)
+            store.saveTodayTasks(ui.todayTasks)
+        },
+        onTodayTaskEdit = { index, text ->
+            ui.todayTasks = TodayTasks.update(ui.todayTasks, index, text)
+            store.saveTodayTasks(ui.todayTasks)
+        },
+        onTodayTasksClear = {
+            ui.todayTasks = TodayTasks.clear()
+            store.saveTodayTasks(ui.todayTasks)
+        },
+        onScratchpadChanged = { text ->
+            ui.scratchpad = Scratchpad.normalize(text)
+            store.saveScratchpad(ui.scratchpad)
+        },
+        onScratchpadClear = {
+            ui.scratchpad = Scratchpad.clear()
+            store.saveScratchpad(ui.scratchpad)
+        },
+    )
+
+    private fun startPomodoro() {
+        requestTimerNotificationPermission()
+        val now = System.currentTimeMillis()
+        ui.nowMs = now
+        ui.pomodoro = ui.pomodoro.start(now)
+        store.savePomodoro(ui.pomodoro)
+        TimerAlerts.schedule(this, TimerAlerts.KIND_POMODORO, ui.pomodoro.timer.endAtMs)
+        startTimerTicker()
+    }
+
+    private fun pausePomodoro() {
+        val now = System.currentTimeMillis()
+        ui.nowMs = now
+        ui.pomodoro = ui.pomodoro.pause(now)
+        store.savePomodoro(ui.pomodoro)
+        TimerAlerts.cancel(this, TimerAlerts.KIND_POMODORO)
+    }
+
+    private fun resetPomodoro() {
+        ui.pomodoro = ui.pomodoro.reset()
+        store.savePomodoro(ui.pomodoro)
+        TimerAlerts.cancel(this, TimerAlerts.KIND_POMODORO)
+        ui.nowMs = System.currentTimeMillis()
+    }
+
+    private fun startQuickTimer() {
+        requestTimerNotificationPermission()
+        val now = System.currentTimeMillis()
+        ui.nowMs = now
+        ui.quickTimer = ui.quickTimer.start(now)
+        store.saveQuickTimer(ui.quickTimerMinutes, ui.quickTimer)
+        TimerAlerts.schedule(this, TimerAlerts.KIND_QUICK, ui.quickTimer.endAtMs)
+        startTimerTicker()
+    }
+
+    private fun pauseQuickTimer() {
+        val now = System.currentTimeMillis()
+        ui.nowMs = now
+        ui.quickTimer = ui.quickTimer.pause(now)
+        store.saveQuickTimer(ui.quickTimerMinutes, ui.quickTimer)
+        TimerAlerts.cancel(this, TimerAlerts.KIND_QUICK)
+    }
+
+    private fun resetQuickTimer() {
+        ui.quickTimer = CountdownTimer(CountdownTimer.minutes(ui.quickTimerMinutes))
+        store.saveQuickTimer(ui.quickTimerMinutes, ui.quickTimer)
+        TimerAlerts.cancel(this, TimerAlerts.KIND_QUICK)
+        ui.nowMs = System.currentTimeMillis()
+    }
+
+    private fun setQuickTimerMinutes(minutes: Int) {
+        val safe = minutes.coerceIn(1, 180)
+        ui.quickTimerMinutes = safe
+        if (!ui.quickTimer.running) {
+            ui.quickTimer = CountdownTimer(CountdownTimer.minutes(safe))
+        }
+        store.saveQuickTimer(ui.quickTimerMinutes, ui.quickTimer)
+    }
+
+    private fun startTimerTicker() {
+        mainHandler.removeCallbacks(timerTick)
+        ui.nowMs = System.currentTimeMillis()
+        if (ui.pomodoro.timer.running || ui.quickTimer.running) {
+            mainHandler.post(timerTick)
+        }
+    }
+
+    private fun checkTimerCompletions() {
+        val now = System.currentTimeMillis()
+        ui.nowMs = now
+        val storedPomodoro = store.loadPomodoro()
+        if (storedPomodoro.timer.running && storedPomodoro.timer.isComplete(now) && !storedPomodoro.timer.completedNotified) {
+            ui.pomodoro = storedPomodoro.completeAndAdvance()
+            store.savePomodoro(ui.pomodoro)
+            TimerAlerts.cancel(this, TimerAlerts.KIND_POMODORO)
+            TimerAlerts.notifyDone(this, TimerAlerts.KIND_POMODORO)
+        } else {
+            ui.pomodoro = storedPomodoro
+        }
+        val (minutes, storedQuick) = store.loadQuickTimer()
+        ui.quickTimerMinutes = minutes
+        if (storedQuick.running && storedQuick.isComplete(now) && !storedQuick.completedNotified) {
+            ui.quickTimer = storedQuick.markNotified()
+            store.saveQuickTimer(ui.quickTimerMinutes, ui.quickTimer)
+            TimerAlerts.cancel(this, TimerAlerts.KIND_QUICK)
+            TimerAlerts.notifyDone(this, TimerAlerts.KIND_QUICK)
+        } else {
+            ui.quickTimer = storedQuick
+        }
+    }
+
+    private fun requestTimerNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 71)
+    }
+
+    private fun applyOrientationLock() {
+        requestedOrientation = if (settings.allowLandscape) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    private fun refreshOrientationState() {
+        ui.landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    }
+
+    private fun keepScreenOnActive(): Boolean = LandscapeDockLogic.shouldKeepScreenOn(
+        settings.keepScreenOnWhileChargingLandscape,
+        ui.charging,
+        ui.landscape,
+    )
+
+    private fun applyKeepScreenOn() {
+        if (keepScreenOnActive()) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            mainHandler.removeCallbacks(burnInTick)
+            mainHandler.postDelayed(burnInTick, 60_000L)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            mainHandler.removeCallbacks(burnInTick)
+            ui.burnInTick = 0
+        }
     }
 }

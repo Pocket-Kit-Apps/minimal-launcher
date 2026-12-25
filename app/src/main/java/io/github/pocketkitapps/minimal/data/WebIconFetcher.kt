@@ -80,7 +80,7 @@ object WebIconFetcher {
                 instanceFollowRedirects = true
                 requestMethod = "GET"
                 setRequestProperty("Accept", "*/*")
-                setRequestProperty("User-Agent", "MinimalLauncher/1.2.3")
+                setRequestProperty("User-Agent", "MinimalLauncher/1.3.0")
             }
         } catch (_: Exception) {
             return null

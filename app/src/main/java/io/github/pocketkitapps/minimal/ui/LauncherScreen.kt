@@ -14,14 +14,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -63,6 +66,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pocketkitapps.minimal.R
+import io.github.pocketkitapps.minimal.data.HomeTileId
+import io.github.pocketkitapps.minimal.data.HomeTileLogic
+import io.github.pocketkitapps.minimal.data.LandscapeDockLogic
 import io.github.pocketkitapps.minimal.data.NotificationBadgeLogic
 import io.github.pocketkitapps.minimal.data.NotificationBadgeMode
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -96,6 +102,11 @@ fun LauncherScreen(
     onAddWebApp: () -> Unit,
     onRowClick: (LauncherTab, AppRow) -> Unit,
     onRowLongClick: (LauncherTab, AppRow) -> Unit,
+    onAllowLandscapeChanged: (Boolean) -> Unit,
+    onKeepScreenOnWhileChargingLandscapeChanged: (Boolean) -> Unit,
+    onHomeTileEnabledChanged: (HomeTileId, Boolean) -> Unit,
+    onHomeTileMoved: (HomeTileId, Boolean) -> Unit,
+    homeTileActions: HomeTileActions,
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -107,14 +118,27 @@ fun LauncherScreen(
             onPrimary = OledBlack,
         ),
     ) {
-        val topSafeInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
-        val safeInsets = topSafeInsets.union(WindowInsets.navigationBars)
+        val safeInsets = WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .union(WindowInsets.statusBars)
+            .union(WindowInsets.navigationBars)
+        val burnIn = if (LandscapeDockLogic.shouldKeepScreenOn(
+                state.keepScreenOnWhileChargingLandscape,
+                state.charging,
+                state.landscape,
+            )
+        ) {
+            LandscapeDockLogic.burnInOffset(state.burnInTick)
+        } else {
+            0 to 0
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(OledBlack)
                 .windowInsetsPadding(safeInsets)
                 .padding(top = if (state.hideStatusBar) 28.dp else 0.dp)
+                .offset(burnIn.first.dp, burnIn.second.dp)
                 .imePadding(),
         ) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -126,6 +150,7 @@ fun LauncherScreen(
                     onAddWebApp = onAddWebApp,
                     onRowClick = onRowClick,
                     onRowLongClick = onRowLongClick,
+                    homeTileActions = homeTileActions,
                 )
                 if (state.settingsOpen) {
                     SettingsPage(
@@ -136,6 +161,10 @@ fun LauncherScreen(
                         onHideStatusBarChanged = onHideStatusBarChanged,
                         onShowHeaderChanged = onShowHeaderChanged,
                         onShowHeaderBatteryChanged = onShowHeaderBatteryChanged,
+                        onAllowLandscapeChanged = onAllowLandscapeChanged,
+                        onKeepScreenOnWhileChargingLandscapeChanged = onKeepScreenOnWhileChargingLandscapeChanged,
+                        onHomeTileEnabledChanged = onHomeTileEnabledChanged,
+                        onHomeTileMoved = onHomeTileMoved,
                         onNotificationBadgeModeChanged = onNotificationBadgeModeChanged,
                         onOpenNotificationAccess = onOpenNotificationAccess,
                         onOpenOwnAppInfo = onOpenOwnAppInfo,
@@ -168,6 +197,7 @@ private fun TabPager(
     onAddWebApp: () -> Unit,
     onRowClick: (LauncherTab, AppRow) -> Unit,
     onRowLongClick: (LauncherTab, AppRow) -> Unit,
+    homeTileActions: HomeTileActions,
 ) {
     val showWebApps = state.showWebApps
     val pagerState = rememberPagerState(
@@ -221,6 +251,7 @@ private fun TabPager(
                 state = state,
                 onRowClick = { onRowClick(LauncherTab.HOME, it) },
                 onRowLongClick = { onRowLongClick(LauncherTab.HOME, it) },
+                homeTileActions = homeTileActions,
             )
             LauncherTab.WEB -> WebAppsPage(
                 state = state,
@@ -363,38 +394,85 @@ private fun HomePage(
     state: LauncherUiState,
     onRowClick: (AppRow) -> Unit,
     onRowLongClick: (AppRow) -> Unit,
+    homeTileActions: HomeTileActions,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (state.showHeader) {
-            if (state.hideStatusBar) {
-                CenteredHomeHeader(state)
-            } else {
-                CompactHomeHeader(state)
+    if (state.landscape) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(0.42f)
+                    .fillMaxHeight()
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (state.showHeader) {
+                    CenteredHomeHeader(state)
+                }
             }
-            HorizontalDivider(
-                color = TextSecondary.copy(alpha = 0.35f),
-                thickness = 1.dp,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .weight(0.58f)
+                    .fillMaxHeight(),
+            ) {
+                if (state.homeTiles.isNotEmpty()) {
+                    HomeTilesCard(
+                        state = state,
+                        actions = homeTileActions,
+                        modifier = Modifier.padding(start = 8.dp, top = 12.dp, end = 16.dp, bottom = 8.dp),
+                    )
+                }
+                HomeAppsSection(state, onRowClick, onRowLongClick)
+            }
         }
-        if (state.homeRows.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = state.homeEmptyText,
-                    color = TextSecondary,
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 40.dp),
+    } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (state.showHeader) {
+                if (state.hideStatusBar) {
+                    CenteredHomeHeader(state)
+                } else {
+                    CompactHomeHeader(state)
+                }
+                HorizontalDivider(
+                    color = TextSecondary.copy(alpha = 0.35f),
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(horizontal = 24.dp),
                 )
             }
-        } else {
-            AppList(
+            if (state.homeTiles.isNotEmpty()) {
+                HomeTilesCard(
+                    state = state,
+                    actions = homeTileActions,
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
+                )
+            }
+            HomeAppsSection(state, onRowClick, onRowLongClick)
+        }
+    }
+}
+
+@Composable
+private fun HomeAppsSection(
+    state: LauncherUiState,
+    onRowClick: (AppRow) -> Unit,
+    onRowLongClick: (AppRow) -> Unit,
+) {
+    if (state.homeRows.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = state.homeEmptyText,
+                color = TextSecondary,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
+            )
+        }
+    } else {
+        AppList(
             rows = state.homeRows,
             badgeMode = state.notificationBadgeMode,
             onRowClick = onRowClick,
             onRowLongClick = onRowLongClick,
         )
-        }
     }
 }
 
@@ -601,6 +679,10 @@ private fun SettingsPage(
     onHideStatusBarChanged: (Boolean) -> Unit,
     onShowHeaderChanged: (Boolean) -> Unit,
     onShowHeaderBatteryChanged: (Boolean) -> Unit,
+    onAllowLandscapeChanged: (Boolean) -> Unit,
+    onKeepScreenOnWhileChargingLandscapeChanged: (Boolean) -> Unit,
+    onHomeTileEnabledChanged: (HomeTileId, Boolean) -> Unit,
+    onHomeTileMoved: (HomeTileId, Boolean) -> Unit,
     onNotificationBadgeModeChanged: (NotificationBadgeMode) -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onOpenOwnAppInfo: () -> Unit,
@@ -678,6 +760,72 @@ private fun SettingsPage(
             enabled = state.showHeader,
             onCheckedChange = onShowHeaderBatteryChanged,
         )
+        SettingsToggleRow(
+            label = stringResource(R.string.settings_allow_landscape),
+            checked = state.allowLandscape,
+            onCheckedChange = onAllowLandscapeChanged,
+        )
+        SettingsToggleRow(
+            label = stringResource(R.string.settings_keep_screen_on_landscape),
+            checked = state.keepScreenOnWhileChargingLandscape,
+            onCheckedChange = onKeepScreenOnWhileChargingLandscapeChanged,
+        )
+        Text(
+            text = stringResource(R.string.settings_home_tiles),
+            color = TextPrimary,
+            fontSize = 16.sp,
+            modifier = Modifier.padding(top = 28.dp),
+        )
+        Text(
+            text = stringResource(R.string.settings_home_tiles_hint),
+            color = TextSecondary,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        val enabledTiles = state.homeTiles
+        val disabledTiles = HomeTileId.defaultOrder.filterNot { it in enabledTiles }
+        (enabledTiles + disabledTiles).forEach { tile ->
+            val enabled = tile in enabledTiles
+            val index = enabledTiles.indexOf(tile)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = homeTileLabel(tile),
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (enabled && index > 0) {
+                    Text(
+                        text = stringResource(R.string.tile_move_up),
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable { onHomeTileMoved(tile, true) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+                if (enabled && index >= 0 && index < enabledTiles.lastIndex) {
+                    Text(
+                        text = stringResource(R.string.tile_move_down),
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable { onHomeTileMoved(tile, false) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { onHomeTileEnabledChanged(tile, it) },
+                    colors = settingsSwitchColors(),
+                )
+            }
+        }
         Text(
             text = stringResource(R.string.settings_notification_badges),
             color = TextPrimary,
@@ -856,6 +1004,16 @@ private fun SettingsPage(
         )
     }
 }
+
+@Composable
+private fun homeTileLabel(tile: HomeTileId): String = stringResource(
+    when (tile) {
+        HomeTileId.POMODORO -> R.string.tile_pomodoro
+        HomeTileId.QUICK_TIMER -> R.string.tile_quick_timer
+        HomeTileId.TODAY_TASKS -> R.string.tile_today_tasks
+        HomeTileId.SCRATCHPAD -> R.string.tile_scratchpad
+    },
+)
 
 @Composable
 private fun BadgeModeChip(

@@ -7,7 +7,8 @@ Package ID: `io.github.pocketkitapps.minimal`
 ## Features
 
 - Registers as a Home app (`HOME` + `DEFAULT`)
-- **Home**: live clock, date, battery, pinned Android and web apps
+- **Home**: live clock, date, battery, pinned Android and web apps, and optional vertical-swipe productivity tiles
+- Landscape dock mode with a two-column Home layout
 - **Apps**: alphabetical tray, search, pin / App Info / Uninstall
 - **Web Apps** (optional): alphabetical list of hub-synced and manually added apps; add any web app by name and URL, or import a hub page
 - Long-press a web app to hide it; restore hidden apps from Settings
@@ -15,7 +16,7 @@ Package ID: `io.github.pocketkitapps.minimal`
 - Web app icons are fetched from each app's own site, cached locally, and shown in monochrome
 - Opens web apps full-screen in their own Recents window by default, with an Open in browser fallback
 - Optional on-device notification badges on Home and Apps after Notification Access is granted
-- Settings: show or hide the Web Apps tab, open web apps full-screen, back up hub web app data, hide the system status bar, toggle the Home clock header and battery, choose notification badges, set an optional hub URL, and unhide hidden web apps
+- Settings: show or hide the Web Apps tab, open web apps full-screen, back up hub web app data, hide the system status bar, toggle the Home clock header and battery, allow landscape, keep the screen on while charging in landscape, enable and reorder Home tiles, choose notification badges, set an optional hub URL, and unhide hidden web apps
 
 ## GrapheneOS setup
 
@@ -47,6 +48,8 @@ The imported list is cached so the tab opens instantly and still works offline.
 
 - `INTERNET` — refresh an optional hub URL, fetch web app icons, and open web apps full-screen
 - Optional Notification Access — only if you turn on Dot or Count badges; everything stays on-device
+- Optional timer notifications and vibration — only when a Pomodoro or Quick timer finishes
+- `RECEIVE_BOOT_COMPLETED` — reschedule a running timer after reboot
 - `<queries>` for launchable apps and https links
 
 ## Build from source

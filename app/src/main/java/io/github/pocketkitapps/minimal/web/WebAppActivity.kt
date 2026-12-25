@@ -80,6 +80,11 @@ class WebAppActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
 
+        requestedOrientation = if (io.github.pocketkitapps.minimal.data.LauncherStore(this).loadSettings().allowLandscape) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         appUrl = resolveAppUrl(intent)
         appName = intent.getStringExtra(EXTRA_NAME)?.ifBlank { null } ?: appUrl
         applyTaskIdentity()

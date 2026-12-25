@@ -17,6 +17,9 @@ class SettingsCodecTest {
         assertTrue(settings.showHeaderBattery)
         assertEquals(NotificationBadgeMode.OFF, settings.notificationBadgeMode)
         assertTrue(settings.openWebAppsInWebView)
+        assertEquals(HomeTileId.defaultOrder, settings.homeTiles)
+        assertTrue(settings.allowLandscape)
+        assertFalse(settings.keepScreenOnWhileChargingLandscape)
     }
 
     @Test
@@ -67,6 +70,9 @@ class SettingsCodecTest {
         assertTrue(restored.showHeaderBattery)
         assertEquals(NotificationBadgeMode.OFF, restored.notificationBadgeMode)
         assertTrue(restored.openWebAppsInWebView)
+        assertEquals(HomeTileId.defaultOrder, restored.homeTiles)
+        assertTrue(restored.allowLandscape)
+        assertFalse(restored.keepScreenOnWhileChargingLandscape)
     }
 
     @Test
@@ -127,5 +133,27 @@ class SettingsCodecTest {
             SettingsCodec.encode(SettingsCodec.withOpenWebAppsInWebView(restored, true)),
         )
         assertTrue(fullscreen.openWebAppsInWebView)
+    }
+
+    @Test
+    fun homeTilesAndLandscapeTogglesRoundTripThroughPersistence() {
+        var settings = LauncherSettings()
+        settings = SettingsCodec.withHomeTiles(
+            settings,
+            HomeTileLogic.moveUp(
+                HomeTileLogic.setEnabled(settings.homeTiles, HomeTileId.SCRATCHPAD, false),
+                HomeTileId.TODAY_TASKS,
+            ),
+        )
+        settings = SettingsCodec.withAllowLandscape(settings, false)
+        settings = SettingsCodec.withKeepScreenOnWhileChargingLandscape(settings, true)
+
+        val restored = SettingsCodec.decode(SettingsCodec.encode(settings))
+        assertEquals(
+            listOf(HomeTileId.POMODORO, HomeTileId.TODAY_TASKS, HomeTileId.QUICK_TIMER),
+            restored.homeTiles,
+        )
+        assertFalse(restored.allowLandscape)
+        assertTrue(restored.keepScreenOnWhileChargingLandscape)
     }
 }

@@ -61,6 +61,31 @@ class LauncherStore(context: Context) {
         prefs.edit().putString(KEY_HIDDEN, HiddenWebApps.encode(urls)).apply()
     }
 
+    fun loadPomodoro(): PomodoroState = HomeTileStoreCodec.decodePomodoro(prefs.getString(KEY_POMODORO, null))
+
+    fun savePomodoro(state: PomodoroState) {
+        prefs.edit().putString(KEY_POMODORO, HomeTileStoreCodec.encodePomodoro(state)).apply()
+    }
+
+    fun loadQuickTimer(): Pair<Int, CountdownTimer> =
+        HomeTileStoreCodec.decodeQuickTimer(prefs.getString(KEY_QUICK_TIMER, null))
+
+    fun saveQuickTimer(minutes: Int, timer: CountdownTimer) {
+        prefs.edit().putString(KEY_QUICK_TIMER, HomeTileStoreCodec.encodeQuickTimer(minutes, timer)).apply()
+    }
+
+    fun loadTodayTasks(): List<TodayTask> = TodayTasks.decode(prefs.getString(KEY_TODAY_TASKS, null))
+
+    fun saveTodayTasks(tasks: List<TodayTask>) {
+        prefs.edit().putString(KEY_TODAY_TASKS, TodayTasks.encode(tasks)).apply()
+    }
+
+    fun loadScratchpad(): String = Scratchpad.normalize(prefs.getString(KEY_SCRATCHPAD, null))
+
+    fun saveScratchpad(text: String) {
+        prefs.edit().putString(KEY_SCRATCHPAD, Scratchpad.normalize(text)).apply()
+    }
+
     private fun parsePins(raw: String): List<PinItem> {
         return try {
             val array = JSONArray(raw)
@@ -123,5 +148,9 @@ class LauncherStore(context: Context) {
         private const val KEY_CUSTOM = "custom_web_apps"
         private const val KEY_HIDDEN = "hidden_web_apps"
         private const val KEY_SETTINGS = "settings"
+        private const val KEY_POMODORO = "pomodoro"
+        private const val KEY_QUICK_TIMER = "quick_timer"
+        private const val KEY_TODAY_TASKS = "today_tasks"
+        private const val KEY_SCRATCHPAD = "scratchpad"
     }
 }
