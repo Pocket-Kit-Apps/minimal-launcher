@@ -414,14 +414,20 @@ private fun HomePage(
                     .weight(0.58f)
                     .fillMaxHeight(),
             ) {
+                HomeAppsSection(
+                    state = state,
+                    onRowClick = onRowClick,
+                    onRowLongClick = onRowLongClick,
+                    modifier = Modifier.weight(1f),
+                )
                 if (state.homeTiles.isNotEmpty()) {
                     HomeTilesCard(
                         state = state,
                         actions = homeTileActions,
-                        modifier = Modifier.padding(start = 8.dp, top = 12.dp, end = 16.dp, bottom = 8.dp),
+                        compact = true,
+                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
                     )
                 }
-                HomeAppsSection(state, onRowClick, onRowLongClick)
             }
         }
     } else {
@@ -438,14 +444,19 @@ private fun HomePage(
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
             }
+            HomeAppsSection(
+                state = state,
+                onRowClick = onRowClick,
+                onRowLongClick = onRowLongClick,
+                modifier = Modifier.weight(1f),
+            )
             if (state.homeTiles.isNotEmpty()) {
                 HomeTilesCard(
                     state = state,
                     actions = homeTileActions,
-                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 10.dp),
                 )
             }
-            HomeAppsSection(state, onRowClick, onRowLongClick)
         }
     }
 }
@@ -455,9 +466,10 @@ private fun HomeAppsSection(
     state: LauncherUiState,
     onRowClick: (AppRow) -> Unit,
     onRowLongClick: (AppRow) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (state.homeRows.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = state.homeEmptyText,
                 color = TextSecondary,
@@ -467,12 +479,14 @@ private fun HomeAppsSection(
             )
         }
     } else {
-        AppList(
-            rows = state.homeRows,
-            badgeMode = state.notificationBadgeMode,
-            onRowClick = onRowClick,
-            onRowLongClick = onRowLongClick,
-        )
+        Box(modifier = modifier.fillMaxSize()) {
+            AppList(
+                rows = state.homeRows,
+                badgeMode = state.notificationBadgeMode,
+                onRowClick = onRowClick,
+                onRowLongClick = onRowLongClick,
+            )
+        }
     }
 }
 

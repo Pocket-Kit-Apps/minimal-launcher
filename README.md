@@ -7,7 +7,7 @@ Package ID: `io.github.pocketkitapps.minimal`
 ## Features
 
 - Registers as a Home app (`HOME` + `DEFAULT`)
-- **Home**: live clock, date, battery, pinned Android and web apps, and optional vertical-swipe productivity tiles
+- **Home**: live clock, date, battery, a scrollable pinned-apps list, and an optional vertical-swipe productivity tile anchored at the bottom
 - Landscape dock mode with a two-column Home layout
 - **Apps**: alphabetical tray, search, pin / App Info / Uninstall
 - **Web Apps** (optional): alphabetical list of hub-synced and manually added apps; add any web app by name and URL, or import a hub page

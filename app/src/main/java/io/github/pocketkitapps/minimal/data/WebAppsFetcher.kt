@@ -14,7 +14,7 @@ object WebAppsFetcher {
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
-            setRequestProperty("User-Agent", "MinimalLauncher/1.3.0")
+            setRequestProperty("User-Agent", "MinimalLauncher/1.3.1")
         }
         try {
             val code = connection.responseCode

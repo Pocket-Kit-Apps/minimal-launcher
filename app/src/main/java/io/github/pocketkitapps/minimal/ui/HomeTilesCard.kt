@@ -57,6 +57,7 @@ fun HomeTilesCard(
     state: LauncherUiState,
     actions: HomeTileActions,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val tiles = state.homeTiles
     if (tiles.isEmpty()) return
@@ -64,7 +65,7 @@ fun HomeTilesCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(196.dp)
+            .height(if (compact) 184.dp else 196.dp)
             .border(1.dp, TileLine.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
             .background(TileBlack, RoundedCornerShape(10.dp))
             .padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 12.dp),
